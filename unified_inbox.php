@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.9
+ * @version 0.2.10
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';
@@ -203,7 +203,16 @@ class unified_inbox extends rcube_plugin
     public function message_operation_action()
     {
         $rc = rcmail::get_instance();
+        $is_ajax = strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+            || (int) rcube_utils::get_input_value('_ajax', rcube_utils::INPUT_POST) === 1;
+
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$rc->check_request()) {
+            if ($is_ajax) {
+                header('Content-Type: application/json; charset=UTF-8');
+                http_response_code(403);
+                echo json_encode(['ok' => false, 'message' => 'Invalid request token.']);
+                exit;
+            }
             $rc->output->show_message('invalidrequest', 'error');
             $rc->output->redirect(['_task' => 'mail', '_action' => 'plugin.unified_inbox']);
             return;
@@ -222,30 +231,38 @@ class unified_inbox extends rcube_plugin
 
         $account = $this->find_selected_account($accounts, $selected, $account_key);
         if (!$account || $uid < 1) {
+            if ($is_ajax) {
+                header('Content-Type: application/json; charset=UTF-8');
+                http_response_code(404);
+                echo json_encode(['ok' => false, 'message' => $this->gettext('message_unavailable')]);
+                exit;
+            }
             $rc->output->show_message($this->gettext('message_unavailable'), 'error');
             $rc->output->redirect(['_task' => 'mail', '_action' => 'plugin.unified_inbox', '_folder' => $folder, '_page' => $page]);
             return;
         }
 
         $keep_selection = true;
+        $status_msg = '';
+        $status_err = '';
         try {
             $reader = new UnifiedInboxImapReader($rc, $account);
             switch ($op) {
                 case 'mark_read':
                     $reader->set_message_flag($uid, $mailbox, 'SEEN', true);
-                    $rc->output->show_message($this->gettext('marked_read'), 'confirmation');
+                    $status_msg = $this->gettext('marked_read');
                     break;
                 case 'mark_unread':
                     $reader->set_message_flag($uid, $mailbox, 'SEEN', false);
-                    $rc->output->show_message($this->gettext('marked_unread'), 'confirmation');
+                    $status_msg = $this->gettext('marked_unread');
                     break;
                 case 'flag':
                     $reader->set_message_flag($uid, $mailbox, 'FLAGGED', true);
-                    $rc->output->show_message($this->gettext('flagged'), 'confirmation');
+                    $status_msg = $this->gettext('flagged');
                     break;
                 case 'unflag':
                     $reader->set_message_flag($uid, $mailbox, 'FLAGGED', false);
-                    $rc->output->show_message($this->gettext('unflagged'), 'confirmation');
+                    $status_msg = $this->gettext('unflagged');
                     break;
                 case 'move':
                     if ($target_mbox === '') {
@@ -253,12 +270,12 @@ class unified_inbox extends rcube_plugin
                     }
                     $reader->move_message($uid, $mailbox, $target_mbox);
                     $keep_selection = false;
-                    $rc->output->show_message($this->gettext('moved_ok'), 'confirmation');
+                    $status_msg = $this->gettext('moved_ok');
                     break;
                 case 'delete':
                     $reader->delete_message($uid, $mailbox);
                     $keep_selection = false;
-                    $rc->output->show_message($this->gettext('deleted_ok'), 'confirmation');
+                    $status_msg = $this->gettext('deleted_ok');
                     break;
                 default:
                     throw new InvalidArgumentException('Unsupported operation.');
@@ -270,7 +287,43 @@ class unified_inbox extends rcube_plugin
                 'code' => 500, 'type' => 'php', 'file' => __FILE__, 'line' => __LINE__,
                 'message' => 'Unified Inbox operation failed: ' . $e->getMessage(),
             ], true, false);
-            $rc->output->show_message($e->getMessage(), 'error');
+            $status_err = $e->getMessage();
+        }
+
+        if ($is_ajax && in_array($op, ['mark_read', 'mark_unread', 'flag', 'unflag'], true)) {
+            header('Content-Type: application/json; charset=UTF-8');
+            header('Cache-Control: no-store, no-cache, must-revalidate');
+            if ($status_err !== '') {
+                http_response_code(500);
+                echo json_encode(['ok' => false, 'message' => $status_err]);
+                exit;
+            }
+            $filter_qs = '&amp;_folder=' . rawurlencode($folder)
+                . ($filter_account !== '' ? '&amp;_filter_account=' . rawurlencode($filter_account) : '');
+            $pane_html = $this->render_message_pane(
+                $rc,
+                $account,
+                $uid,
+                $mailbox,
+                $folder,
+                $page,
+                $filter_account,
+                $filter_qs,
+                false
+            );
+            echo json_encode([
+                'ok'      => true,
+                'op'      => $op,
+                'message' => $status_msg,
+                'html'    => $pane_html,
+            ]);
+            exit;
+        }
+
+        if ($status_err !== '') {
+            $rc->output->show_message($status_err, 'error');
+        } elseif ($status_msg !== '') {
+            $rc->output->show_message($status_msg, 'confirmation');
         }
 
         $redirect = [
@@ -973,11 +1026,11 @@ class unified_inbox extends rcube_plugin
             . 'body.is-plain.is-dark{background:#21292c;color:#e5ecee;}'
             . 'body.is-plain.is-dark a{color:#37beff;}'
             . 'img{height:auto;vertical-align:middle;}'
-            . '.unified-message-html > img, p > img{max-width:100%;}'
+            . '.unified-message-html > img{max-width:100%;}'
             . 'pre,code{white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12.5px;}'
             . 'blockquote{margin:.45em 0;padding-left:.85em;border-left:2px solid #cbd5e1;color:#475569;}'
             . 'body.is-plain.is-dark blockquote{border-left-color:#475569;color:#94a3b8;}'
-            . 'p{margin-block:.35em;overflow-wrap:anywhere;}'
+            . 'p{margin-block:.35em;}'
             . 'p:empty{display:none;}'
             . 'a{color:#1769aa;}'
             . '.unified-message-html{max-width:100%;overflow-x:auto;}'

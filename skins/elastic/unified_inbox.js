@@ -321,8 +321,97 @@
             }
         });
 
-        // Save scroll position before POST actions (mark read, flag, move, delete) reload the view.
-        $('#layout-content').on('submit', 'form.unified-inline-form', saveListScroll);
+        // Execute Flag/Unflag and Mark Read/Unread in place via Ajax so the toolbar never reloads or shifts.
+        var updateSelectedListState = function (op) {
+            var item = document.querySelector('ul.unified-messagelist > li.unified-msg-item.is-selected');
+            if (!item) {
+                return;
+            }
+            if (op === 'mark_read') {
+                item.classList.remove('is-unread');
+                var dot = item.querySelector('.unified-unread-dot');
+                if (dot && dot.parentNode) {
+                    dot.parentNode.removeChild(dot);
+                }
+            } else if (op === 'mark_unread') {
+                item.classList.add('is-unread');
+                var sender = item.querySelector('.unified-msg-sender');
+                if (sender && !sender.querySelector('.unified-unread-dot')) {
+                    var newDot = document.createElement('span');
+                    newDot.className = 'unified-unread-dot';
+                    newDot.setAttribute('aria-hidden', 'true');
+                    sender.insertBefore(newDot, sender.firstChild);
+                }
+            } else if (op === 'flag') {
+                item.classList.add('is-flagged');
+                var mid = item.querySelector('.unified-msg-mid');
+                if (mid && !mid.querySelector('.unified-msg-flag')) {
+                    var flagEl = document.createElement('span');
+                    flagEl.className = 'unified-msg-flag';
+                    flagEl.setAttribute('aria-label', 'Flagged');
+                    flagEl.setAttribute('title', 'Flagged');
+                    flagEl.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
+                    mid.appendChild(flagEl);
+                }
+            } else if (op === 'unflag') {
+                item.classList.remove('is-flagged');
+                var existingFlag = item.querySelector('.unified-msg-flag');
+                if (existingFlag && existingFlag.parentNode) {
+                    existingFlag.parentNode.removeChild(existingFlag);
+                }
+            }
+        };
+
+        $('#layout-content').on('submit', 'form.unified-inline-form', function (event) {
+            saveListScroll();
+            var form = this;
+            var opInput = form.querySelector('input[name="_op"]');
+            var op = opInput ? opInput.value : '';
+            if (typeof window.fetch !== 'function' || typeof FormData !== 'function') {
+                return;
+            }
+            if (op !== 'mark_read' && op !== 'mark_unread' && op !== 'flag' && op !== 'unflag') {
+                return;
+            }
+            event.preventDefault();
+            var contentEl = document.getElementById('layout-content');
+            if (!contentEl) {
+                return;
+            }
+            var formData = new FormData(form);
+            formData.append('_ajax', '1');
+            contentEl.classList.add('is-loading');
+
+            window.fetch(form.getAttribute('action'), {
+                method: 'POST',
+                body: formData,
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            })
+                .then(function (res) {
+                    return res.json().then(function (data) {
+                        return { ok: res.ok, data: data };
+                    });
+                })
+                .then(function (payload) {
+                    if (payload.ok && payload.data && payload.data.ok && typeof payload.data.html === 'string') {
+                        contentEl.innerHTML = payload.data.html;
+                        bindMessageFrames(contentEl);
+                        updateSelectedListState(op);
+                        if (window.rcmail && typeof window.rcmail.display_message === 'function' && payload.data.message) {
+                            window.rcmail.display_message(payload.data.message, 'confirmation');
+                        }
+                    } else if (window.rcmail && typeof window.rcmail.display_message === 'function') {
+                        window.rcmail.display_message((payload.data && payload.data.message) || 'Action failed.', 'error');
+                    }
+                })
+                .catch(function () {
+                    form.submit();
+                })
+                .finally(function () {
+                    contentEl.classList.remove('is-loading');
+                });
+        });
 
         $('#unified-select-all').on('click', function () {
             $('#unified-inbox input[name="_accounts[]"]').prop('checked', true);

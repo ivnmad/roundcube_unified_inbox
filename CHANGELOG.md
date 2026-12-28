@@ -4,6 +4,12 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.10] - 2026-12-28
+
+### Fixed
+- Converted **Flag / Unflag** and **Mark read / Mark unread** to in-place Ajax POST requests (CSRF-protected JSON endpoint in `message_operation_action()`) that update both the reading pane and the selected list row's unread dot/star icon without reloading the page—eliminating the post-action toolbar jump where **Move** slipped under **Delete**.
+- Removed `p > img { max-width: 100%; }` and `overflow-wrap: anywhere` on `p` inside the preview iframe so nested eBay item images (`<td><p><img ...></p></td>`) keep their natural dimensions instead of collapsing to `0px`.
+
 ## [0.2.9] - 2026-12-28
 
 ### Fixed
