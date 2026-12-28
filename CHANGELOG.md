@@ -4,6 +4,12 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.7] - 2026-12-28
+
+### Fixed
+- Switched the reading-pane iframe and its `srcdoc` document to `no-referrer` (`<meta name="referrer" content="no-referrer">` + `referrerpolicy="no-referrer"` on `<iframe>` and every washed `<img>` tag) so external CDNs with hotlink protection like `secureir.ebaystatic.com` don't reject the webmail `Referer` header (and private webmail hostnames are never leaked).
+- Added URL-encoded `cid:` key variants in `build_cid_map()` and trimmed empty `&nbsp;`/`<br>` spacer `<div>` tags in marketing HTML emails.
+
 ## [0.2.6] - 2026-12-28
 
 ### Fixed

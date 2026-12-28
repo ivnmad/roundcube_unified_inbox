@@ -795,7 +795,7 @@ class UnifiedInboxImapReader
             if ($img['size'] > $max_part_bytes * 2) {
                 continue;
             }
-            if (stripos($html, 'cid:' . $img['cid']) === false) {
+            if (stripos($html, 'cid:' . $img['cid']) === false && stripos($html, 'cid:' . rawurlencode($img['cid'])) === false) {
                 continue;
             }
 
@@ -821,6 +821,8 @@ class UnifiedInboxImapReader
             $data_uri = 'data:' . $img['mimetype'] . ';base64,' . base64_encode($binary);
             $map['cid:' . $img['cid']] = $data_uri;
             $map['cid:' . $key] = $data_uri;
+            $map['cid:' . rawurlencode($img['cid'])] = $data_uri;
+            $map['cid:' . rawurlencode($key)] = $data_uri;
             $total_bytes += $len;
             $count++;
         }
@@ -1026,9 +1028,12 @@ class UnifiedInboxImapReader
         // Remove any residual outer document tags and fixed/sticky positioning.
         $washed = (string) preg_replace('/<\/?(?:html|head|body)\b[^>]*>/i', '', $washed);
         $washed = (string) preg_replace('/position\s*:\s*(?:fixed|sticky)\s*;?/i', '', $washed);
+        // Prevent sending the private webmail Referer header to external image CDNs (fixes eBay/Akamai hotlink 403s).
+        $washed = (string) preg_replace('/<img(?=\s)(?![^>]*\breferrerpolicy\s*=)/i', '<img referrerpolicy="no-referrer"', $washed);
         // Trim excessive blank spacing common in marketing HTML emails (eBay, newsletters).
         $washed = (string) preg_replace('/(?:<br\s*\/?>\s*){3,}/i', '<br><br>', $washed);
         $washed = (string) preg_replace('/<p(?:\s+[^>]*)?>\s*(?:&nbsp;|\xC2\xA0|\s)*<\/p>/i', '', $washed);
+        $washed = (string) preg_replace('/<div(?:\s+[^>]*)?>\s*(?:&nbsp;|\xC2\xA0|<br\s*\/?>|\s)*<\/div>/i', '', $washed);
 
         if (trim(strip_tags($washed)) === '' && stripos($washed, '<img') === false) {
             return '';

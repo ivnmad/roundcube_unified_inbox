@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.6
+ * @version 0.2.7
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';
@@ -934,6 +934,7 @@ class unified_inbox extends rcube_plugin
         $is_plain = strpos($body_html, 'unified-message-plain') !== false;
         $body_class = $is_plain ? 'is-plain' : 'is-html';
         $srcdoc = '<!doctype html><html><head><meta charset="utf-8">'
+            . '<meta name="referrer" content="no-referrer">'
             . '<base target="_blank">'
             . '<style>'
             . 'html,body{margin:0;padding:0;height:auto!important;min-height:0!important;background:#fff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.48;overflow-x:auto;overflow-y:hidden;overflow-wrap:anywhere;}'
@@ -955,7 +956,7 @@ class unified_inbox extends rcube_plugin
 
         return '<iframe class="unified-message-frame" title="Message content" '
             . 'sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" '
-            . 'referrerpolicy="strict-origin-when-cross-origin" '
+            . 'referrerpolicy="no-referrer" '
             . 'srcdoc="' . htmlspecialchars($srcdoc, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></iframe>';
     }
 }
