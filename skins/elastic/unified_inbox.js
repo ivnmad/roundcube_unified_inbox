@@ -111,7 +111,7 @@
         }
         try {
             var doc = frame.contentDocument;
-            if (!doc || !doc.documentElement || !doc.body) {
+            if (!doc || !doc.body) {
                 return;
             }
             if (document.documentElement.classList.contains('dark-mode')) {
@@ -119,14 +119,12 @@
             } else {
                 doc.body.classList.remove('is-dark');
             }
-            var h = Math.max(
-                doc.body.scrollHeight || 0,
-                doc.documentElement.scrollHeight || 0,
-                160
-            );
-            frame.style.height = (h + 12) + 'px';
+            // Collapse height momentarily so scrollHeight reflects true content height (no stuck gap).
+            frame.style.height = '1px';
+            var h = Math.max(doc.body.scrollHeight || 0, 64);
+            frame.style.height = (h + 4) + 'px';
         } catch (err) {
-            frame.style.minHeight = '420px';
+            frame.style.minHeight = '320px';
         }
     };
 
@@ -141,17 +139,21 @@
                 update();
                 try {
                     var doc = frame.contentDocument;
-                    if (doc) {
+                    if (doc && doc.body) {
                         doc.querySelectorAll('img').forEach(function (img) {
                             img.addEventListener('load', update);
                             img.addEventListener('error', update);
                         });
+                        if (typeof ResizeObserver === 'function') {
+                            var ro = new ResizeObserver(update);
+                            ro.observe(doc.body);
+                        }
                     }
                 } catch (err) {
                     // Ignore cross-origin frame access errors.
                 }
                 setTimeout(update, 120);
-                setTimeout(update, 450);
+                setTimeout(update, 500);
             });
             if (frame.contentDocument && frame.contentDocument.readyState === 'complete') {
                 update();

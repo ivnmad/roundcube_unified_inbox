@@ -1,7 +1,7 @@
 /*
- * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.4).
- * Uses isolated unified-* classes for the message list, searchbar, and footer
- * so Elastic's table.messagelist/span rules never distort row alignment.
+ * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.6).
+ * Uses isolated unified-* classes for the message list, searchbar, footer,
+ * and reading pane header so Elastic's rules never hide metadata or distort layout.
  */
 
 /* Preferences screen */
@@ -369,80 +369,115 @@ li.unified-msg-item.is-unread .unified-msg-subject {
     text-align: center;
 }
 
-.unified-elastic-content #message-header {
-    padding: 1rem 1.35rem .85rem;
-    border-bottom: 1px solid var(--border-color, #e0e4e8);
+.unified-reader-header {
+    display: block;
+    box-sizing: border-box;
+    padding: 18px 20px 14px;
+    border-bottom: 1px solid #e5e7eb;
+    background: #fff;
 }
 
-.unified-elastic-content #message-header > h2.subject {
-    margin: 0 0 .65rem;
-    font-size: 1.25rem;
+.unified-reader-subject {
+    margin: 0 0 12px;
+    padding: 0;
+    color: #0f172a;
+    font-size: 18px;
     font-weight: 600;
     line-height: 1.35;
-}
-
-.unified-elastic-content #message-header .headers-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: .85rem;
-}
-
-.unified-elastic-content #message-header .headers-table td.header-title {
-    width: 5.5rem;
-    padding: .15rem .75rem .15rem 0;
-    font-weight: 600;
-    color: var(--text-secondary, #6c757d);
-    vertical-align: top;
-    white-space: nowrap;
-}
-
-.unified-elastic-content #message-header .headers-table td.header {
-    padding: .15rem 0;
     overflow-wrap: anywhere;
-    border: 0;
-    background: transparent;
-    height: auto;
+}
+
+.unified-reader-meta {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr);
+    gap: 5px 12px;
+    margin: 0;
+    padding: 0;
+    font-size: 12.5px;
     line-height: 1.4;
 }
 
-.unified-elastic-content #message-content {
+.unified-reader-meta > dt {
     display: block;
-    padding: 1rem 1.35rem 2rem;
+    margin: 0;
+    padding: 0;
+    font-weight: 600;
+    color: #64748b;
+    white-space: nowrap;
 }
 
-.unified-elastic-content #message-content .rightcol {
+.unified-reader-meta > dd {
     display: block;
-    width: 100%;
+    margin: 0;
+    padding: 0;
+    color: #1e293b;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
-.unified-elastic-content #message-objects .notice {
+.unified-reader-meta > dd.unified-reader-date {
+    font-variant-numeric: tabular-nums;
+    color: #475569;
+}
+
+.unified-reader-content {
+    display: block;
+    box-sizing: border-box;
+    padding: 16px 20px 28px;
+    min-width: 0;
+}
+
+.unified-remote-notice {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: .75rem;
-    margin-bottom: .85rem;
-    padding: .5rem .85rem;
-    border: 1px solid var(--border-color, #d4dbdf);
-    border-radius: .25rem;
-    background: var(--notice-bg, #f7f8fa);
-    font-size: .84rem;
+    gap: 10px;
+    margin: 0 0 14px;
+    padding: 8px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 12.5px;
+}
+
+.unified-load-images {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    background: #fff;
+    color: #1e293b;
+    font-size: 12px;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.unified-load-images:hover {
+    background: #f1f5f9;
+    color: #0f172a;
 }
 
 .unified-attachments {
     display: flex;
     flex-wrap: wrap;
-    gap: .4rem;
-    list-style: none;
-    margin: 0 0 .9rem;
-    padding: 0;
+    gap: 6px;
+    list-style: none !important;
+    margin: 0 0 14px !important;
+    padding: 0 !important;
 }
 
-.unified-attachments li.attachment {
-    padding: .25rem .6rem;
-    border: 1px solid var(--border-color, #d4dbdf);
-    border-radius: .25rem;
-    font-size: .8rem;
-    background: var(--listing-header-bg, #f7f8fa);
+.unified-attachments li.unified-attachment {
+    list-style: none !important;
+    padding: 4px 10px;
+    border: 1px solid #d4dbdf;
+    border-radius: 4px;
+    font-size: 12px;
+    color: #334155;
+    background: #f7f8fa;
 }
 
 .unified-message-body {
@@ -457,7 +492,7 @@ li.unified-msg-item.is-unread .unified-msg-subject {
 iframe.unified-message-frame {
     display: block;
     width: 100%;
-    min-height: 160px;
+    min-height: 64px;
     border: 0;
     margin: 0;
     padding: 0;
@@ -561,4 +596,43 @@ html.dark-mode .unified-pager-btn {
     background: #21292c;
     border-color: #3e4a50;
     color: #d1dce0;
+}
+
+html.dark-mode .unified-reader-header {
+    background: #21292c;
+    border-bottom-color: #364147;
+}
+
+html.dark-mode .unified-reader-subject {
+    color: #f1f5f9;
+}
+
+html.dark-mode .unified-reader-meta > dt {
+    color: #8fa3ab;
+}
+
+html.dark-mode .unified-reader-meta > dd {
+    color: #dce5e8;
+}
+
+html.dark-mode .unified-reader-meta > dd.unified-reader-date {
+    color: #a8b9c0;
+}
+
+html.dark-mode .unified-remote-notice,
+html.dark-mode .unified-attachments li.unified-attachment {
+    background: #1b2225;
+    border-color: #364147;
+    color: #d1dce0;
+}
+
+html.dark-mode .unified-load-images {
+    background: #21292c;
+    border-color: #3e4a50;
+    color: #e5ecee;
+}
+
+html.dark-mode .unified-load-images:hover {
+    background: #2d383d;
+    color: #fff;
 }

@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.4
+ * @version 0.2.6
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';
@@ -769,43 +769,44 @@ class unified_inbox extends rcube_plugin
             $html .= '</div></div>';
 
             $html .= '<div class="content frame-content" role="main">';
-            $html .= '<div id="message-header">';
-            $html .= '<h2 class="subject">' . rcube::Q($message['subject'] ?: '(no subject)') . '</h2>';
-            $html .= '<div class="header"><div class="header-content">';
-            $html .= '<table class="header-headers headers-table"><tbody>';
-            $html .= '<tr><td class="header-title">' . rcube::Q($this->gettext('from')) . '</td><td class="header">' . rcube::Q($message['from']) . '</td></tr>';
+            $html .= '<div class="unified-reader-header">';
+            $html .= '<h2 class="unified-reader-subject">' . rcube::Q($message['subject'] ?: '(no subject)') . '</h2>';
+            $html .= '<dl class="unified-reader-meta">';
+            $html .= '<dt>' . rcube::Q($this->gettext('from')) . '</dt><dd>' . rcube::Q($message['from'] !== '' ? $message['from'] : '(unknown)') . '</dd>';
             if ($message['to'] !== '') {
-                $html .= '<tr><td class="header-title">To</td><td class="header">' . rcube::Q($message['to']) . '</td></tr>';
+                $html .= '<dt>To</dt><dd>' . rcube::Q($message['to']) . '</dd>';
             }
             if ($message['cc'] !== '') {
-                $html .= '<tr><td class="header-title">Cc</td><td class="header">' . rcube::Q($message['cc']) . '</td></tr>';
+                $html .= '<dt>Cc</dt><dd>' . rcube::Q($message['cc']) . '</dd>';
             }
-            $html .= '<tr><td class="header-title">' . rcube::Q($this->gettext('date')) . '</td><td class="header">' . rcube::Q($message['date']) . '</td></tr>';
-            $html .= '<tr><td class="header-title">' . rcube::Q($this->gettext('account')) . '</td><td class="header">' . rcube::Q($account['label']) . ' · ' . rcube::Q($mailbox) . '</td></tr>';
-            $html .= '</tbody></table></div></div></div>';
+            if ($message['date'] !== '') {
+                $html .= '<dt>' . rcube::Q($this->gettext('date')) . '</dt><dd class="unified-reader-date">' . rcube::Q($message['date']) . '</dd>';
+            }
+            $html .= '<dt>' . rcube::Q($this->gettext('account')) . '</dt><dd>' . rcube::Q($account['label']) . ' · ' . rcube::Q($mailbox) . '</dd>';
+            $html .= '</dl></div>';
 
             $pane_base_url = './?_task=mail&amp;_action=plugin.unified_inbox_pane&amp;_page=' . $page
                 . '&amp;_account=' . rawurlencode($account['key'])
                 . '&amp;_mbox=' . rawurlencode($mailbox)
                 . '&amp;_uid=' . $uid . $filter_qs;
 
-            $html .= '<div id="message-content"><div class="rightcol">';
+            $html .= '<div class="unified-reader-content">';
             if (!empty($message['has_remote_images']) && !$load_images) {
-                $html .= '<div id="message-objects"><div class="notice">'
+                $html .= '<div class="unified-remote-notice">'
                     . '<span>Remote images are blocked to protect your privacy.</span>'
-                    . '<a class="btn btn-sm btn-secondary button unified-load-images" href="' . $base_url . '&amp;_load_images=1" data-pane-url="' . $pane_base_url . '&amp;_load_images=1">' . rcube::Q($this->gettext('load_images')) . '</a>'
-                    . '</div></div>';
+                    . '<a class="unified-load-images" href="' . $base_url . '&amp;_load_images=1" data-pane-url="' . $pane_base_url . '&amp;_load_images=1">' . rcube::Q($this->gettext('load_images')) . '</a>'
+                    . '</div>';
             }
             if (!empty($message['attachments'])) {
-                $html .= '<ul id="attachment-list" class="attachmentslist unified-attachments">';
+                $html .= '<ul class="unified-attachments">';
                 foreach ($message['attachments'] as $att) {
                     $size_kb = $att['size'] > 0 ? ' (' . max(1, (int) round($att['size'] / 1024)) . ' KB)' : '';
-                    $html .= '<li class="attachment"><span>' . rcube::Q($att['filename']) . rcube::Q($size_kb) . '</span></li>';
+                    $html .= '<li class="unified-attachment"><span>' . rcube::Q($att['filename']) . rcube::Q($size_kb) . '</span></li>';
                 }
                 $html .= '</ul>';
             }
-            $html .= '<div id="messagebody" class="unified-message-body">' . $this->build_message_iframe((string) $message['body_html']) . '</div>';
-            $html .= '</div></div></div>';
+            $html .= '<div class="unified-message-body">' . $this->build_message_iframe((string) $message['body_html']) . '</div>';
+            $html .= '</div></div>';
             return $html;
         } catch (Throwable $e) {
             rcube::raise_error([
@@ -935,16 +936,17 @@ class unified_inbox extends rcube_plugin
         $srcdoc = '<!doctype html><html><head><meta charset="utf-8">'
             . '<base target="_blank">'
             . '<style>'
-            . 'html,body{margin:0;padding:0;background:#fff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;overflow-x:auto;overflow-y:hidden;overflow-wrap:anywhere;}'
-            . 'body{padding:4px 2px 24px;}'
+            . 'html,body{margin:0;padding:0;height:auto!important;min-height:0!important;background:#fff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.48;overflow-x:auto;overflow-y:hidden;overflow-wrap:anywhere;}'
+            . 'body{padding:2px 2px 8px;}'
             . 'body.is-plain.is-dark{background:#21292c;color:#e5ecee;}'
             . 'body.is-plain.is-dark a{color:#37beff;}'
-            . 'img{max-width:100%;height:auto;}'
+            . 'img{max-width:100%;height:auto;vertical-align:middle;}'
             . 'table{max-width:100%;}'
             . 'pre,code{white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12.5px;}'
-            . 'blockquote{margin:.6em 0;padding-left:.85em;border-left:2px solid #cbd5e1;color:#475569;}'
+            . 'blockquote{margin:.45em 0;padding-left:.85em;border-left:2px solid #cbd5e1;color:#475569;}'
             . 'body.is-plain.is-dark blockquote{border-left-color:#475569;color:#94a3b8;}'
-            . 'p{margin-block:.55em;}'
+            . 'p{margin-block:.35em;}'
+            . 'p:empty{display:none;}'
             . 'a{color:#1769aa;}'
             . '.unified-message-html{max-width:100%;overflow-x:auto;}'
             . '.unified-message-plain{word-break:break-word;}'
@@ -953,7 +955,7 @@ class unified_inbox extends rcube_plugin
 
         return '<iframe class="unified-message-frame" title="Message content" '
             . 'sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" '
-            . 'referrerpolicy="no-referrer" '
+            . 'referrerpolicy="strict-origin-when-cross-origin" '
             . 'srcdoc="' . htmlspecialchars($srcdoc, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></iframe>';
     }
 }

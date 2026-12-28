@@ -124,9 +124,11 @@ class UnifiedInboxImapReader
             $parts = [];
             $fallback_parts = [];
             $attachments = [];
+            $inline_images = [];
             if (is_array($structure) && $structure) {
                 $this->collect_text_parts($structure, '', $parts, $fallback_parts);
                 $this->collect_attachments($structure, '', $attachments);
+                $this->collect_inline_images($structure, '', $inline_images);
             } else {
                 $fallback_parts[] = [
                     'part'     => '',
@@ -154,7 +156,8 @@ class UnifiedInboxImapReader
                     || ($candidate['part'] === '' && preg_match('/<\s*(?:!doctype|html|body|div|p|table|br|span)\b/i', $utf8_body));
 
                 if ($is_html) {
-                    $washed = $this->wash_email_html($utf8_body, $load_remote_images, $has_remote_images);
+                    $cid_map = $this->build_cid_map($imap, $mailbox, $uid, $inline_images, $utf8_body);
+                    $washed = $this->wash_email_html($utf8_body, $load_remote_images, $has_remote_images, $cid_map);
                     if ($washed !== '') {
                         $rendered = '<div class="unified-message-html">' . $washed . '</div>';
                         break;
@@ -180,7 +183,8 @@ class UnifiedInboxImapReader
                 if (is_string($raw_text) && trim($raw_text) !== '') {
                     $utf8_raw = $this->convert_to_utf8($raw_text, (string) ($header->charset ?? 'UTF-8'));
                     if (preg_match('/<\s*(?:!doctype|html|body|div|p|table|br)\b/i', $utf8_raw)) {
-                        $washed = $this->wash_email_html($utf8_raw, $load_remote_images, $has_remote_images);
+                        $cid_map = $this->build_cid_map($imap, $mailbox, $uid, $inline_images, $utf8_raw);
+                        $washed = $this->wash_email_html($utf8_raw, $load_remote_images, $has_remote_images, $cid_map);
                         if ($washed !== '') {
                             $rendered = '<div class="unified-message-html">' . $washed . '</div>';
                         }
@@ -198,10 +202,10 @@ class UnifiedInboxImapReader
                 'uid'               => $uid,
                 'folder'            => $mailbox,
                 'from'              => $this->message_header_value($header, 'from') ?: $this->raw_header_value($imap, $mailbox, $uid, 'from'),
-                'to'                => $this->message_header_value($header, 'to'),
-                'cc'                => $this->message_header_value($header, 'cc'),
-                'subject'           => $this->message_header_value($header, 'subject'),
-                'date'              => (string) ($header->date ?? $header->internaldate ?? ''),
+                'to'                => $this->message_header_value($header, 'to') ?: $this->raw_header_value($imap, $mailbox, $uid, 'to'),
+                'cc'                => $this->message_header_value($header, 'cc') ?: $this->raw_header_value($imap, $mailbox, $uid, 'cc'),
+                'subject'           => $this->message_header_value($header, 'subject') ?: $this->raw_header_value($imap, $mailbox, $uid, 'subject'),
+                'date'              => (string) ($header->date ?? $header->internaldate ?? '') ?: $this->raw_header_value($imap, $mailbox, $uid, 'date'),
                 'seen'              => $this->has_flag($flags, 'seen'),
                 'flagged'           => $this->has_flag($flags, 'flagged'),
                 'has_remote_images' => $has_remote_images,
@@ -722,6 +726,108 @@ class UnifiedInboxImapReader
         }
     }
 
+    /** Collect inline image parts that carry a Content-ID so cid: images render cleanly. */
+    private function collect_inline_images(array $node, string $path, array &$inline_images): void
+    {
+        if (isset($node[0]) && is_array($node[0])) {
+            $index = 0;
+            while (isset($node[$index]) && is_array($node[$index])) {
+                $part_id = $path === '' ? (string) ($index + 1) : $path . '.' . ($index + 1);
+                $this->collect_inline_images($node[$index], $part_id, $inline_images);
+                $index++;
+            }
+            return;
+        }
+
+        $type = strtolower(trim((string) ($node[0] ?? '')));
+        $subtype = strtolower(trim((string) ($node[1] ?? '')));
+
+        if ($type === 'message' && $subtype === 'rfc822' && isset($node[8]) && is_array($node[8])) {
+            $sub = $node[8];
+            if (isset($sub[0]) && is_array($sub[0])) {
+                $this->collect_inline_images($sub, $path, $inline_images);
+            } else {
+                $this->collect_inline_images($sub, $path !== '' ? $path . '.1' : '1', $inline_images);
+            }
+            return;
+        }
+
+        if ($type !== 'image' || $subtype === '') {
+            return;
+        }
+
+        $cid_raw = isset($node[3]) && is_string($node[3]) ? trim($node[3], " \t\r\n<>") : '';
+        if ($cid_raw === '') {
+            return;
+        }
+
+        $inline_images[strtolower($cid_raw)] = [
+            'cid'      => $cid_raw,
+            'part'     => $path !== '' ? $path : '1',
+            'mimetype' => 'image/' . $subtype,
+            'encoding' => strtolower(trim((string) ($node[5] ?? ''))),
+            'size'     => (int) ($node[6] ?? 0),
+        ];
+    }
+
+    /** Fetch referenced cid: inline images and return a safe data-URI map for rcube_washtml. */
+    private function build_cid_map(
+        rcube_imap_generic $imap,
+        string $mailbox,
+        int $uid,
+        array $inline_images,
+        string $html
+    ): array {
+        if (!$inline_images || stripos($html, 'cid:') === false) {
+            return [];
+        }
+
+        $map = [];
+        $count = 0;
+        $total_bytes = 0;
+        $max_part_bytes = 524288;
+        $max_total_bytes = 2621440;
+
+        foreach ($inline_images as $key => $img) {
+            if ($count >= 20 || $total_bytes >= $max_total_bytes) {
+                break;
+            }
+            if ($img['size'] > $max_part_bytes * 2) {
+                continue;
+            }
+            if (stripos($html, 'cid:' . $img['cid']) === false) {
+                continue;
+            }
+
+            $raw = $this->fetch_part_body_robust($imap, $mailbox, $uid, $img, $max_part_bytes * 2);
+            if (!is_string($raw) || $raw === '') {
+                continue;
+            }
+            $binary = $raw;
+            if (in_array($img['encoding'], ['base64', '3'], true)) {
+                $compact = preg_replace('/\s+/', '', $raw);
+                if ($compact !== '' && preg_match('/^[A-Za-z0-9+\/=]+$/', $compact)) {
+                    $decoded = base64_decode($compact, true);
+                    if (is_string($decoded) && $decoded !== '') {
+                        $binary = $decoded;
+                    }
+                }
+            }
+            $len = strlen($binary);
+            if ($len === 0 || $len > $max_part_bytes || ($total_bytes + $len) > $max_total_bytes) {
+                continue;
+            }
+
+            $data_uri = 'data:' . $img['mimetype'] . ';base64,' . base64_encode($binary);
+            $map['cid:' . $img['cid']] = $data_uri;
+            $map['cid:' . $key] = $data_uri;
+            $total_bytes += $len;
+            $count++;
+        }
+
+        return $map;
+    }
+
     private function is_attachment_disposition(array $node): bool
     {
         foreach ([8, 9, 10, 11] as $idx) {
@@ -865,12 +971,19 @@ class UnifiedInboxImapReader
         return $body;
     }
 
-    private function wash_email_html(string $html, bool $load_remote_images, bool &$has_remote_images): string
-    {
+    private function wash_email_html(
+        string $html,
+        bool $load_remote_images,
+        bool &$has_remote_images,
+        array $cid_map = []
+    ): string {
         $target = defined('RCUBE_CHARSET') ? RCUBE_CHARSET : 'UTF-8';
         $meta = '<meta charset="' . $target . '" />';
         // Strip old charset meta tags (which often conflict after UTF-8 conversion) and inject UTF-8 head meta.
         $prepared = preg_replace('/<meta[^>]+charset=[a-z0-9_"\'\s-]+[^>]*>/Ui', '', $html);
+        // Normalize protocol-relative URLs (e.g. //i.ebayimg.com/...) so rcube_washtml recognizes them.
+        $prepared = (string) preg_replace('/\b(src|background)\s*=\s*(["\'])\s*\/\/([^"\']+)\2/i', '$1=$2https://$3$2', (string) $prepared);
+        $prepared = (string) preg_replace('/url\(\s*(["\']?)\s*\/\/([^\)"\']+)\1\s*\)/i', 'url($1https://$2$1)', $prepared);
         $prepared = preg_replace('/(<head[^>]*>)/Ui', '$1' . $meta, $prepared, 1, $rcount);
         if (!$rcount) {
             if (($pos = stripos($prepared, '<html')) === false) {
@@ -883,15 +996,17 @@ class UnifiedInboxImapReader
             }
         }
 
-        $blocked_src = (isset($this->rc->output) && method_exists($this->rc->output, 'asset_url'))
-            ? $this->rc->output->asset_url('program/resources/blocked.gif')
-            : 'program/resources/blocked.gif';
+        // Use an inline SVG placeholder so blocked images never show broken relative paths inside srcdoc.
+        $blocked_src = 'data:image/svg+xml;base64,' . base64_encode(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>'
+        );
 
         $wash_opts = [
             'show_washed'     => false,
             'add_comments'    => false,
             'allow_remote'    => $load_remote_images,
             'blocked_src'     => $blocked_src,
+            'cid_map'         => $cid_map,
             'html_elements'   => [],
             'ignore_elements' => ['script', 'applet', 'embed', 'style', 'head', 'title', 'meta', 'link'],
             'charset'         => $target,
@@ -911,6 +1026,9 @@ class UnifiedInboxImapReader
         // Remove any residual outer document tags and fixed/sticky positioning.
         $washed = (string) preg_replace('/<\/?(?:html|head|body)\b[^>]*>/i', '', $washed);
         $washed = (string) preg_replace('/position\s*:\s*(?:fixed|sticky)\s*;?/i', '', $washed);
+        // Trim excessive blank spacing common in marketing HTML emails (eBay, newsletters).
+        $washed = (string) preg_replace('/(?:<br\s*\/?>\s*){3,}/i', '<br><br>', $washed);
+        $washed = (string) preg_replace('/<p(?:\s+[^>]*)?>\s*(?:&nbsp;|\xC2\xA0|\s)*<\/p>/i', '', $washed);
 
         if (trim(strip_tags($washed)) === '' && stripos($washed, '<img') === false) {
             return '';

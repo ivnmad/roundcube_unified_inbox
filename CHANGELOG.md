@@ -4,6 +4,21 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6] - 2026-12-28
+
+### Fixed
+- Replaced colliding `#message-header` / `.header-content` / `.header-headers` / `.headers-table` / `#message-content` markup in the reading pane with isolated `unified-reader-header`, `unified-reader-meta` (`<dl>`), `unified-reader-content`, and `unified-remote-notice` elements. Roundcube Elastic hides `.header-headers` by default unless `.header-content.details-view` is active and reserves blank height via `min-height`, which caused only the subject to show above an empty gap.
+- Added raw header fallbacks in `UnifiedInboxImapReader::fetch_message()` for `To`, `Cc`, `Subject`, and `Date` (matching `From`).
+- Added light and `html.dark-mode` styling for the reading pane metadata grid, remote-image banner, and attachments.
+
+## [0.2.5] - 2026-12-28
+
+### Fixed
+- Added inline `cid:` image embedding (`collect_inline_images` + `build_cid_map`) so inline MIME images render inside the sandboxed frame without broken icons.
+- Normalized protocol-relative image URLs (`//host/...` → `https://host/...`) before `rcube_washtml::wash()` so CDNs like eBay load properly when remote images are enabled, and replaced the broken relative `blocked.gif` placeholder inside `srcdoc` with an inline SVG placeholder.
+- Used `referrerpolicy="strict-origin-when-cross-origin"` on the reading-pane iframe (never exposes query parameters/message UIDs, while staying compatible with image CDNs).
+- Tightened iframe height measurement (resets height before measuring with `ResizeObserver`) and collapsed excessive `<br>` chains and empty spacer `<p>` tags to reduce extra vertical spacing.
+
 ## [0.2.4] - 2026-12-28
 
 ### Fixed
