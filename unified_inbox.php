@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.2
+ * @version 0.2.3
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';
@@ -533,16 +533,25 @@ class unified_inbox extends rcube_plugin
         $html .= '<a class="button icon toolbar-button refresh" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_refresh=1' . $filter_qs . '" title="' . rcube::Q($this->gettext('refresh')) . '"><span class="inner">' . rcube::Q($this->gettext('refresh')) . '</span></a>';
         $html .= '</div>';
 
-        $html .= '<form method="get" action="./" class="searchbar menu unified-searchbar">';
+        $html .= '<div class="unified-searchbar">';
+        $html .= '<form method="get" action="./" class="unified-search-form" role="search">';
         $html .= '<input type="hidden" name="_task" value="mail">';
         $html .= '<input type="hidden" name="_action" value="plugin.unified_inbox">';
         $html .= '<input type="hidden" name="_folder" value="' . rcube::Q($folder) . '">';
+        $html .= '<span class="unified-search-icon" aria-hidden="true">'
+            . '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+            . '<circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>'
+            . '</span>';
         $html .= '<input type="search" name="_q" value="' . rcube::Q($search_query) . '" placeholder="' . rcube::Q($this->gettext('search_placeholder')) . '">';
-        $html .= '<button type="submit" class="button icon search" title="' . rcube::Q($this->gettext('apply_filters')) . '"><span class="inner">' . rcube::Q($this->gettext('apply_filters')) . '</span></button>';
         if ($search_query !== '') {
-            $html .= '<a class="button icon reset" title="' . rcube::Q($this->gettext('clear_filters')) . '" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_folder=' . $folder . '"><span class="inner">' . rcube::Q($this->gettext('clear_filters')) . '</span></a>';
+            $html .= '<a class="unified-search-clear" title="' . rcube::Q($this->gettext('clear_filters')) . '" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_folder=' . $folder . '">'
+                . '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+                . '<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>'
+                . '</a>';
         }
+        $html .= '<button type="submit" class="unified-search-submit" title="' . rcube::Q($this->gettext('apply_filters')) . '">' . rcube::Q($this->gettext('apply_filters')) . '</button>';
         $html .= '</form>';
+        $html .= '</div>';
 
         if ($errors) {
             $html .= '<div class="ui-alert unified-inline-alert">' . rcube::Q(implode(' | ', $errors)) . '</div>';
@@ -552,9 +561,16 @@ class unified_inbox extends rcube_plugin
         if (!$messages) {
             $html .= '<div class="unified-empty-list">' . rcube::Q($this->gettext('no_messages')) . '</div>';
         } else {
-            $html .= '<table id="messagelist" class="listing messagelist sortheader fixedheader unified-elastic-messagelist"><tbody>';
+            // Dedicated list markup avoids Elastic's table.messagelist flex/line-height collisions.
+            $html .= '<ul class="unified-messagelist" role="listbox" aria-label="' . rcube::Q($folder_title) . '">';
             foreach ($messages as $message) {
-                $date = $message['timestamp'] ? date('Y-m-d H:i', $message['timestamp']) : '';
+                $ts = (int) ($message['timestamp'] ?? 0);
+                $date_short = $this->format_list_date($ts);
+                $date_full = $ts > 0 ? date('Y-m-d H:i', $ts) : '';
+                $sender_raw = trim((string) ($message['from'] ?? ''));
+                $sender_short = $this->format_sender_name($sender_raw);
+                $subject_text = trim((string) ($message['subject'] ?? '')) ?: '(no subject)';
+
                 $is_selected = $selected_message
                     && $selected_message['account_key'] === $message['account_key']
                     && (int) $selected_message['uid'] === (int) $message['uid']
@@ -565,35 +581,59 @@ class unified_inbox extends rcube_plugin
                     . '&amp;_mbox=' . rawurlencode($message['folder'])
                     . '&amp;_uid=' . (int) $message['uid'] . $filter_qs;
 
-                $row_classes = ['message'];
+                $item_classes = ['unified-msg-item'];
                 if (empty($message['seen'])) {
-                    $row_classes[] = 'unread';
+                    $item_classes[] = 'is-unread';
                 }
                 if (!empty($message['flagged'])) {
-                    $row_classes[] = 'flagged';
+                    $item_classes[] = 'is-flagged';
                 }
                 if ($is_selected) {
-                    $row_classes[] = 'selected focused';
+                    $item_classes[] = 'is-selected';
                 }
 
-                $html .= '<tr class="' . implode(' ', $row_classes) . '">';
-                $html .= '<td class="subject"><a href="' . $open_url . '"' . ($is_selected ? ' aria-current="true"' : '') . '>';
-                $html .= '<span class="fromto"><span class="adr">' . rcube::Q($message['from']) . '</span><span class="date">' . rcube::Q($date) . '</span></span>';
-                $html .= '<span class="subject"><span class="subject-text">' . rcube::Q($message['subject'] ?: '(no subject)') . '</span></span>';
-                $html .= '<span class="unified-row-origin">' . rcube::Q($message['account']) . (!empty($message['flagged']) ? ' · ★' : '') . '</span>';
-                $html .= '</a></td></tr>';
+                $html .= '<li class="' . implode(' ', $item_classes) . '" role="option" aria-selected="' . ($is_selected ? 'true' : 'false') . '">';
+                $html .= '<a class="unified-msg-row" href="' . $open_url . '"' . ($is_selected ? ' aria-current="true"' : '') . '>';
+                $html .= '<div class="unified-msg-line unified-msg-top">';
+                $html .= '<span class="unified-msg-sender" title="' . rcube::Q($sender_raw) . '">';
+                if (empty($message['seen'])) {
+                    $html .= '<span class="unified-unread-dot" aria-hidden="true"></span>';
+                }
+                $html .= '<span class="unified-msg-sender-text">' . rcube::Q($sender_short) . '</span>';
+                $html .= '</span>';
+                $html .= '<span class="unified-msg-date" title="' . rcube::Q($date_full) . '">' . rcube::Q($date_short) . '</span>';
+                $html .= '</div>';
+
+                $html .= '<div class="unified-msg-line unified-msg-mid">';
+                $html .= '<span class="unified-msg-subject">' . rcube::Q($subject_text) . '</span>';
+                if (!empty($message['flagged'])) {
+                    $html .= '<span class="unified-msg-flag" aria-label="Flagged" title="Flagged">'
+                        . '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">'
+                        . '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>'
+                        . '</span>';
+                }
+                $html .= '</div>';
+
+                $html .= '<div class="unified-msg-line unified-msg-origin">' . rcube::Q($message['account']) . '</div>';
+                $html .= '</a></li>';
             }
-            $html .= '</tbody></table>';
+            $html .= '</ul>';
         }
         $html .= '</div>';
 
-        $html .= '<div class="footer pagenav">';
-        if ($page > 1) {
-            $html .= '<a class="button icon prevpage" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . ($page - 1) . $filter_qs . '" title="' . rcube::Q($this->gettext('previous')) . '"><span class="inner">' . rcube::Q($this->gettext('previous')) . '</span></a>';
-        }
-        $html .= '<span class="count-display">' . rcube::Q($folder_title) . ' · ' . $total_loaded . '</span>';
-        if ($total_loaded > $page * $per_page) {
-            $html .= '<a class="button icon nextpage" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . ($page + 1) . $filter_qs . '" title="' . rcube::Q($this->gettext('next')) . '"><span class="inner">' . rcube::Q($this->gettext('next')) . '</span></a>';
+        $html .= '<div class="footer unified-list-footer">';
+        $html .= '<span class="unified-list-count">' . rcube::Q($folder_title) . ' · ' . $total_loaded . '</span>';
+        $has_prev = $page > 1;
+        $has_next = $total_loaded > $page * $per_page;
+        if ($has_prev || $has_next) {
+            $html .= '<span class="unified-list-pager">';
+            if ($has_prev) {
+                $html .= '<a class="unified-pager-btn" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . ($page - 1) . $filter_qs . '">' . rcube::Q($this->gettext('previous')) . '</a>';
+            }
+            if ($has_next) {
+                $html .= '<a class="unified-pager-btn" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . ($page + 1) . $filter_qs . '">' . rcube::Q($this->gettext('next')) . '</a>';
+            }
+            $html .= '</span>';
         }
         $html .= '</div></div>';
 
@@ -793,5 +833,38 @@ class unified_inbox extends rcube_plugin
             . '<button type="submit" class="' . $btn_class . '" title="' . rcube::Q($label) . '"'
             . ($op === 'delete' ? ' data-confirm="' . rcube::Q($this->gettext('confirm_delete')) . '"' : '')
             . '><span class="inner">' . rcube::Q($label) . '</span></button></form>';
+    }
+    /** Show a compact display name for list rows while keeping the full RFC address in title="". */
+    private function format_sender_name(string $raw): string
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return '(unknown)';
+        }
+        if (preg_match('/^(.+?)\s*<[^>]+>$/', $raw, $m)) {
+            $name = trim($m[1], " \t\"'");
+            if ($name !== '') {
+                return $name;
+            }
+        }
+        if (preg_match('/^<([^<>]+)>$/', $raw, $m)) {
+            return trim($m[1]);
+        }
+        return trim($raw, " \t\"'");
+    }
+
+    /** Roundcube-style compact timestamp: HH:MM today, "M j" this year, YYYY-MM-DD otherwise. */
+    private function format_list_date(int $timestamp): string
+    {
+        if ($timestamp <= 0) {
+            return '';
+        }
+        if (date('Y-m-d', $timestamp) === date('Y-m-d')) {
+            return date('H:i', $timestamp);
+        }
+        if (date('Y', $timestamp) === date('Y')) {
+            return date('M j', $timestamp);
+        }
+        return date('Y-m-d', $timestamp);
     }
 }

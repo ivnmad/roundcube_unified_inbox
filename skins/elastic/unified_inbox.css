@@ -1,5 +1,7 @@
 /*
- * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.2).
+ * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.3).
+ * Uses isolated unified-* classes for the message list, searchbar, and footer
+ * so Elastic's table.messagelist/span rules never distort row alignment.
  */
 
 /* Preferences screen */
@@ -18,118 +20,294 @@
     flex-shrink: 0;
 }
 
-/* Native Elastic searchbar inside #layout-list */
+/* Searchbar inside #layout-list (isolated from Elastic .searchbar) */
 .unified-searchbar {
+    box-sizing: border-box;
+    padding: .5rem .75rem;
+    border-bottom: 1px solid #e5e7eb;
+    background: #f9fafb;
+    flex-shrink: 0;
+}
+
+.unified-search-form {
     display: flex;
     align-items: center;
-    gap: .25rem;
-    padding: .35rem .65rem;
-    border-bottom: 1px solid var(--border-color, #d4dbdf);
-    background: var(--listing-header-bg, transparent);
+    gap: .35rem;
+    height: 32px;
+    padding: 0 .25rem 0 .55rem;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    background: #fff;
+    box-sizing: border-box;
 }
 
-.unified-searchbar input[type="search"] {
+.unified-search-form:focus-within {
+    border-color: #1769aa;
+}
+
+.unified-search-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #9ca3af;
+    flex-shrink: 0;
+}
+
+.unified-search-form input[type="search"] {
     flex: 1 1 auto;
     min-width: 0;
-    height: 2rem;
-    padding: .25rem .6rem;
-    border: 1px solid var(--border-color, #ced4da);
-    border-radius: .25rem;
-    background: var(--body-bg, #fff);
-    color: inherit;
-    font-size: .875rem;
+    width: 100%;
+    height: 100%;
+    padding: 0 .25rem;
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    color: #1f2937;
+    font-size: 12.5px;
+    line-height: 1.2;
 }
 
-.unified-searchbar .button {
+.unified-search-form input[type="search"]::placeholder {
+    color: #9ca3af;
+}
+
+.unified-search-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 3px;
+    color: #6b7280;
+    text-decoration: none;
     flex-shrink: 0;
+}
+
+.unified-search-clear:hover {
+    background: #f3f4f6;
+    color: #111827;
+}
+
+.unified-search-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    padding: 0 .55rem;
+    border: 0;
+    border-radius: 3px;
+    background: #eef2f6;
+    color: #374151;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.unified-search-submit:hover {
+    background: #e2e8f0;
+    color: #111827;
 }
 
 .unified-inline-alert {
-    margin: .5rem .65rem;
+    margin: .5rem .75rem;
     padding: .45rem .65rem;
-    font-size: .82rem;
+    font-size: 12px;
 }
 
-/* Message list rows matching Elastic's .messagelist */
-.unified-elastic-messagelist {
+/* Isolated message list (matches Roundcube preview cleanly) */
+#layout-list.unified-elastic-list #messagelist-content {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: #fff;
+}
+
+ul.unified-messagelist {
+    list-style: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
     width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
+    box-sizing: border-box;
 }
 
-.unified-elastic-messagelist td.subject {
-    padding: 0;
+ul.unified-messagelist > li.unified-msg-item {
+    list-style: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-bottom: 1px solid #eef0f3;
+    background: #fff;
 }
 
-.unified-elastic-messagelist td.subject a {
-    display: flex;
+ul.unified-messagelist > li.unified-msg-item > a.unified-msg-row {
+    display: flex !important;
     flex-direction: column;
-    gap: .15rem;
-    padding: .65rem .85rem;
-    color: inherit;
-    text-decoration: none;
+    gap: 3px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 14px;
+    border-left: 2px solid transparent;
+    color: #374151;
+    text-decoration: none !important;
+    transition: background-color 120ms ease;
+    overflow: hidden;
 }
 
-.unified-elastic-messagelist tr.unread td.subject .subject-text,
-.unified-elastic-messagelist tr.unread td.subject .fromto .adr {
-    font-weight: 700;
+ul.unified-messagelist > li.unified-msg-item > a.unified-msg-row:hover {
+    background: #f8fafc;
 }
 
-.unified-elastic-messagelist tr.selected td {
-    background: var(--listing-selected-bg, #e8f1fa);
+ul.unified-messagelist > li.unified-msg-item > a.unified-msg-row:focus-visible {
+    outline: none;
+    border-left-color: #37beff;
+    background: #f0f7fd;
 }
 
-.unified-elastic-messagelist .fromto {
+ul.unified-messagelist > li.unified-msg-item.is-selected > a.unified-msg-row {
+    background: #e8f1fa;
+    border-left-color: #1769aa;
+}
+
+.unified-msg-line {
     display: flex;
+    align-items: center;
     justify-content: space-between;
-    gap: .5rem;
-    font-size: .82rem;
+    gap: 8px;
+    min-width: 0;
+    width: 100%;
+    line-height: 1.32;
 }
 
-.unified-elastic-messagelist .fromto .adr {
+.unified-msg-sender {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #4b5563;
+}
+
+.unified-msg-sender-text {
+    display: block;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.unified-elastic-messagelist .fromto .date {
+.unified-unread-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #1769aa;
     flex-shrink: 0;
-    font-size: .76rem;
-    color: var(--text-secondary, #6c757d);
+}
+
+.unified-msg-date {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 400;
+    color: #6b7280;
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
 
-.unified-elastic-messagelist .subject-text {
+.unified-msg-subject {
     display: block;
-    font-size: .92rem;
-    line-height: 1.3;
+    min-width: 0;
+    flex: 1 1 auto;
+    font-size: 13px;
+    font-weight: 400;
+    color: #1f2937;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.unified-row-origin {
-    font-size: .75rem;
-    color: var(--text-secondary, #6c757d);
+.unified-msg-flag {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    color: #f59e0b;
+}
+
+.unified-msg-origin {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    color: #6b7280;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    line-height: 1.3;
+}
+
+/* Unread emphasis */
+li.unified-msg-item.is-unread .unified-msg-sender {
+    font-weight: 700;
+    color: #0f172a;
+}
+
+li.unified-msg-item.is-unread .unified-msg-subject {
+    font-weight: 600;
+    color: #1769aa;
 }
 
 .unified-empty-list {
-    padding: 2rem 1rem;
+    padding: 2.5rem 1.25rem;
     text-align: center;
-    color: var(--text-secondary, #6c757d);
-    font-size: .9rem;
+    color: #6b7280;
+    font-size: 12.5px;
 }
 
-.unified-elastic-list .footer.pagenav {
+/* Isolated list footer (no Elastic .pagenav padding/grow collision) */
+.footer.unified-list-footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: .5rem;
-    padding: .35rem .75rem;
-    font-size: .82rem;
+    height: 35px;
+    min-height: 35px;
+    padding: 0 14px;
+    border-top: 1px solid #e5e7eb;
+    background: #f9fafb;
+    color: #6b7280;
+    font-size: 11.5px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+.unified-list-count {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.unified-list-pager {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.unified-pager-btn {
+    padding: 2px 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 3px;
+    background: #fff;
+    color: #374151;
+    font-size: 11px;
+    line-height: 1.4;
+    text-decoration: none;
+}
+
+.unified-pager-btn:hover {
+    background: #f3f4f6;
+    color: #111827;
 }
 
 /* Content pane toolbar & message display */
@@ -278,3 +456,76 @@
 .unified-reply-grid label { display: grid; grid-template-columns: 5rem 1fr; align-items: center; gap: .5rem; font-size: .875rem; }
 .unified-reply-body textarea { width: 100%; font-size: .9rem; box-sizing: border-box; }
 .unified-reply-actions { margin-top: .75rem; display: flex; gap: .5rem; }
+
+/* Roundcube Elastic dark-mode alignment */
+html.dark-mode .unified-searchbar,
+html.dark-mode .footer.unified-list-footer {
+    background: #1b2225;
+    border-color: #364147;
+    color: #9cb0b8;
+}
+
+html.dark-mode .unified-search-form {
+    background: #21292c;
+    border-color: #3e4a50;
+}
+
+html.dark-mode .unified-search-form input[type="search"] {
+    color: #e5ecee;
+}
+
+html.dark-mode .unified-search-submit {
+    background: #2d383d;
+    color: #d1dce0;
+}
+
+html.dark-mode .unified-search-submit:hover {
+    background: #38464c;
+    color: #fff;
+}
+
+html.dark-mode #layout-list.unified-elastic-list #messagelist-content,
+html.dark-mode ul.unified-messagelist > li.unified-msg-item {
+    background: #21292c;
+    border-bottom-color: #2f3a3f;
+}
+
+html.dark-mode ul.unified-messagelist > li.unified-msg-item > a.unified-msg-row:hover {
+    background: #283236;
+}
+
+html.dark-mode ul.unified-messagelist > li.unified-msg-item.is-selected > a.unified-msg-row {
+    background: #1c3a4c;
+    border-left-color: #37beff;
+}
+
+html.dark-mode .unified-msg-sender {
+    color: #a8b9c0;
+}
+
+html.dark-mode li.unified-msg-item.is-unread .unified-msg-sender {
+    color: #f1f5f9;
+}
+
+html.dark-mode .unified-msg-subject {
+    color: #dce5e8;
+}
+
+html.dark-mode li.unified-msg-item.is-unread .unified-msg-subject {
+    color: #37beff;
+}
+
+html.dark-mode .unified-unread-dot {
+    background: #37beff;
+}
+
+html.dark-mode .unified-msg-date,
+html.dark-mode .unified-msg-origin {
+    color: #8fa3ab;
+}
+
+html.dark-mode .unified-pager-btn {
+    background: #21292c;
+    border-color: #3e4a50;
+    color: #d1dce0;
+}

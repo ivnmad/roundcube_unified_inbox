@@ -4,6 +4,13 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3] - 2026-12-28
+
+### Fixed
+- Replaced conflicting `table.messagelist`, `.searchbar`, and `.pagenav` markup with isolated `unified-messagelist`, `unified-searchbar`, and `unified-list-footer` components so Roundcube Elastic's `line-height: 2em` / `padding-left: 1.5em` / `flex-wrap` rules no longer break row alignment or truncation.
+- Formatted list senders to concise display names (full RFC 5322 address preserved in tooltip) and dates to compact Roundcube-style timestamps (`HH:MM`, `M j`, `YYYY-MM-DD`).
+- Added native Roundcube unread dot, clean amber star icon for flagged rows (without turning the entire row red), and full `html.dark-mode` support.
+
 ## [0.2.2] - 2026-11-29
 
 ### Fixed
