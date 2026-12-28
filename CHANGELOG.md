@@ -4,6 +4,12 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.8] - 2026-12-28
+
+### Fixed
+- Fixed **Flag / Unflag** and **Mark read / Mark unread** failing silently because `UnifiedInboxImapReader::set_message_flag()` called non-existent `rcube_imap_generic::setFlag()` / `unsetFlag()` instead of `flag()` / `unflag()`. Also added a `flag(..., 'DELETED')` fallback guard in `move_message()` and `delete_message()`.
+- Replaced fragile Elastic icon-font button classes in the reading-pane toolbar with self-contained inline SVG icons and visible labels (`.unified-tb-btn`) for Reply, Reply all, Mark read/unread, Flag/Unflag (amber star when flagged), Move, and Delete, with full `html.dark-mode` styling.
+
 ## [0.2.7] - 2026-12-28
 
 ### Fixed

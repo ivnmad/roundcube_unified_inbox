@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.7
+ * @version 0.2.8
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';
@@ -730,20 +730,23 @@ class unified_inbox extends rcube_plugin
                 . '&amp;_mbox=' . rawurlencode($mailbox)
                 . '&amp;_uid=' . $uid . $filter_qs;
 
-            $html = '<div class="header" role="toolbar">';
+            $html = '<div class="header unified-reader-bar" role="toolbar">';
             $html .= '<a class="button icon back-list-button" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . $page . $filter_qs . '"><span class="inner">Back</span></a>';
-            $html .= '<div id="mailtoolbar" class="toolbar menu unified-toolbar" role="toolbar">';
-            $html .= '<a class="button reply" href="./?_task=mail&amp;_action=plugin.unified_inbox_reply&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '&amp;_account=' . rawurlencode($account['key']) . '&amp;_mbox=' . rawurlencode($mailbox) . '&amp;_uid=' . $uid . '"><span class="inner">' . rcube::Q($this->gettext('reply')) . '</span></a>';
-            $html .= '<a class="button reply-all" href="./?_task=mail&amp;_action=plugin.unified_inbox_reply&amp;_all=1&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '&amp;_account=' . rawurlencode($account['key']) . '&amp;_mbox=' . rawurlencode($mailbox) . '&amp;_uid=' . $uid . '"><span class="inner">' . rcube::Q($this->gettext('reply_all')) . '</span></a>';
+            $html .= '<div class="unified-toolbar" role="toolbar">';
+            $html .= '<a class="unified-tb-btn is-primary" href="./?_task=mail&amp;_action=plugin.unified_inbox_reply&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '&amp;_account=' . rawurlencode($account['key']) . '&amp;_mbox=' . rawurlencode($mailbox) . '&amp;_uid=' . $uid . '" title="' . rcube::Q($this->gettext('reply')) . '">'
+                . $this->toolbar_icon('reply') . '<span>' . rcube::Q($this->gettext('reply')) . '</span></a>';
+            $html .= '<a class="unified-tb-btn" href="./?_task=mail&amp;_action=plugin.unified_inbox_reply&amp;_all=1&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '&amp;_account=' . rawurlencode($account['key']) . '&amp;_mbox=' . rawurlencode($mailbox) . '&amp;_uid=' . $uid . '" title="' . rcube::Q($this->gettext('reply_all')) . '">'
+                . $this->toolbar_icon('reply_all') . '<span>' . rcube::Q($this->gettext('reply_all')) . '</span></a>';
 
             $seen_op = !empty($message['seen']) ? 'mark_unread' : 'mark_read';
             $seen_label = !empty($message['seen']) ? $this->gettext('mark_unread') : $this->gettext('mark_read');
-            $seen_cls = !empty($message['seen']) ? 'unread' : 'read';
-            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $seen_op, $seen_label, $seen_cls);
+            $seen_icon = !empty($message['seen']) ? 'mail_unread' : 'mail_read';
+            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $seen_op, $seen_label, $seen_icon);
 
-            $flag_op = !empty($message['flagged']) ? 'unflag' : 'flag';
-            $flag_label = !empty($message['flagged']) ? $this->gettext('unflag') : $this->gettext('flag');
-            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $flag_op, $flag_label, 'flag');
+            $is_flagged = !empty($message['flagged']);
+            $flag_op = $is_flagged ? 'unflag' : 'flag';
+            $flag_label = $is_flagged ? $this->gettext('unflag') : $this->gettext('flag');
+            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $flag_op, $flag_label, $is_flagged ? 'unflag' : 'flag', $is_flagged ? 'is-flagged' : '');
 
             if (count($folders) > 1) {
                 $html .= '<form method="post" action="./?_task=mail&amp;_action=plugin.unified_inbox_op" class="unified-inline-form unified-move-form">';
@@ -755,17 +758,18 @@ class unified_inbox extends rcube_plugin
                 $html .= '<input type="hidden" name="_page" value="' . $page . '">';
                 $html .= '<input type="hidden" name="_filter_account" value="' . rcube::Q($filter_account) . '">';
                 $html .= '<input type="hidden" name="_op" value="move">';
-                $html .= '<select name="_target_mbox" class="custom-select custom-select-sm" aria-label="' . rcube::Q($this->gettext('move_to')) . '">';
+                $html .= '<select name="_target_mbox" class="unified-move-select" aria-label="' . rcube::Q($this->gettext('move_to')) . '">';
                 foreach ($folders as $target) {
                     if (strcasecmp($target, $mailbox) === 0) {
                         continue;
                     }
                     $html .= '<option value="' . rcube::Q($target) . '">' . rcube::Q($target) . '</option>';
                 }
-                $html .= '</select><button type="submit" class="button move" title="' . rcube::Q($this->gettext('move')) . '"><span class="inner">' . rcube::Q($this->gettext('move')) . '</span></button></form>';
+                $html .= '</select><button type="submit" class="unified-tb-btn" title="' . rcube::Q($this->gettext('move')) . '">'
+                    . $this->toolbar_icon('move') . '<span>' . rcube::Q($this->gettext('move')) . '</span></button></form>';
             }
 
-            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, 'delete', $this->gettext('delete'), 'delete');
+            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, 'delete', $this->gettext('delete'), 'delete', 'is-danger');
             $html .= '</div></div>';
 
             $html .= '<div class="content frame-content" role="main">';
@@ -879,9 +883,11 @@ class unified_inbox extends rcube_plugin
         string $filter_account,
         string $op,
         string $label,
+        string $icon_name = '',
         string $extra_class = ''
     ): string {
-        $btn_class = 'button' . ($extra_class !== '' ? ' ' . $extra_class : '');
+        $btn_class = 'unified-tb-btn' . ($extra_class !== '' ? ' ' . $extra_class : '');
+        $icon = $icon_name !== '' ? $this->toolbar_icon($icon_name) : '';
         return '<form method="post" action="./?_task=mail&amp;_action=plugin.unified_inbox_op" class="unified-inline-form">'
             . '<input type="hidden" name="_token" value="' . $token . '">'
             . '<input type="hidden" name="_account" value="' . rcube::Q($account_key) . '">'
@@ -893,7 +899,32 @@ class unified_inbox extends rcube_plugin
             . '<input type="hidden" name="_op" value="' . rcube::Q($op) . '">'
             . '<button type="submit" class="' . $btn_class . '" title="' . rcube::Q($label) . '"'
             . ($op === 'delete' ? ' data-confirm="' . rcube::Q($this->gettext('confirm_delete')) . '"' : '')
-            . '><span class="inner">' . rcube::Q($label) . '</span></button></form>';
+            . '>' . $icon . '<span>' . rcube::Q($label) . '</span></button></form>';
+    }
+
+    private function toolbar_icon(string $name): string
+    {
+        $base = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+        switch ($name) {
+            case 'reply':
+                return $base . '<polyline points="9 17 4 12 9 7"></polyline><path d="M20 18v-2a4 4 0 0 0-4-4H4"></path></svg>';
+            case 'reply_all':
+                return $base . '<polyline points="7 17 2 12 7 7"></polyline><polyline points="12 17 7 12 12 7"></polyline><path d="M22 18v-2a4 4 0 0 0-4-4H7"></path></svg>';
+            case 'mail_read':
+                return $base . '<path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z"></path><path d="m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"></path></svg>';
+            case 'mail_unread':
+                return $base . '<rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>';
+            case 'flag':
+                return $base . '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
+            case 'unflag':
+                return '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
+            case 'move':
+                return $base . '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path><path d="M12 10v6"></path><path d="m15 13-3 3-3-3"></path></svg>';
+            case 'delete':
+                return $base . '<path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>';
+            default:
+                return '';
+        }
     }
     /** Show a compact display name for list rows while keeping the full RFC address in title="". */
     private function format_sender_name(string $raw): string

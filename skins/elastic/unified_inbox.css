@@ -1,5 +1,5 @@
 /*
- * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.7).
+ * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.8).
  * Uses isolated unified-* classes for the message list, searchbar, footer,
  * and reading pane header so Elastic's rules never hide metadata or distort layout.
  */
@@ -332,32 +332,108 @@ li.unified-msg-item.is-unread .unified-msg-subject {
     justify-content: flex-start !important;
 }
 
+.unified-reader-bar {
+    gap: .5rem;
+    padding-left: .75rem;
+    padding-right: .75rem;
+}
+
 .unified-toolbar {
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
-    gap: .2rem;
+    gap: 6px;
     flex: 1 1 auto;
+    min-width: 0;
     overflow-x: auto;
+    padding: 4px 0;
 }
 
 .unified-toolbar form.unified-inline-form {
     display: inline-flex;
     align-items: center;
-    gap: .25rem;
+    gap: 4px;
     margin: 0;
+    flex-shrink: 0;
 }
 
-.unified-toolbar .unified-move-form select {
-    max-width: 10rem;
-    height: 2rem;
-    font-size: .82rem;
-}
-
-.unified-toolbar .button {
-    background: transparent;
-    border: 0;
+.unified-tb-btn {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    background: #fff;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none !important;
+    white-space: nowrap;
     cursor: pointer;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.unified-tb-btn:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+.unified-tb-btn svg {
+    display: block;
+    flex-shrink: 0;
+}
+
+.unified-tb-btn.is-primary {
+    background: #1769aa;
+    border-color: #1769aa;
+    color: #fff;
+}
+
+.unified-tb-btn.is-primary:hover {
+    background: #12568c;
+    border-color: #12568c;
+    color: #fff;
+}
+
+.unified-tb-btn.is-flagged {
+    border-color: #f59e0b;
+    background: #fffbeb;
+    color: #b45309;
+}
+
+.unified-tb-btn.is-flagged svg {
+    color: #f59e0b;
+}
+
+.unified-tb-btn.is-danger {
+    color: #b91c1c;
+    border-color: #fecaca;
+}
+
+.unified-tb-btn.is-danger:hover {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #991b1b;
+}
+
+.unified-move-select {
+    height: 30px;
+    max-width: 9.5rem;
+    padding: 0 6px;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    background: #fff;
+    color: #334155;
+    font-size: 12px;
+    box-sizing: border-box;
+    flex-shrink: 0;
 }
 
 .unified-reader-empty {
@@ -635,4 +711,42 @@ html.dark-mode .unified-load-images {
 html.dark-mode .unified-load-images:hover {
     background: #2d383d;
     color: #fff;
+}
+
+html.dark-mode .unified-tb-btn,
+html.dark-mode .unified-move-select {
+    background: #21292c;
+    border-color: #3e4a50;
+    color: #d1dce0;
+}
+
+html.dark-mode .unified-tb-btn:hover {
+    background: #2d383d;
+    border-color: #4f5e66;
+    color: #fff;
+}
+
+html.dark-mode .unified-tb-btn.is-primary {
+    background: #1769aa;
+    border-color: #1769aa;
+    color: #fff;
+}
+
+html.dark-mode .unified-tb-btn.is-primary:hover {
+    background: #1d7cc7;
+}
+
+html.dark-mode .unified-tb-btn.is-flagged {
+    background: #3a2e14;
+    border-color: #d97706;
+    color: #fcd34d;
+}
+
+html.dark-mode .unified-tb-btn.is-danger {
+    color: #fca5a5;
+    border-color: #7f1d1d;
+}
+
+html.dark-mode .unified-tb-btn.is-danger:hover {
+    background: #3f1d1d;
 }

@@ -272,9 +272,15 @@ class UnifiedInboxImapReader
                 throw new RuntimeException('Could not select mailbox ' . $mailbox . '.');
             }
 
-            $ok = $enabled
-                ? $imap->setFlag($mailbox, [$uid], $flag_key)
-                : $imap->unsetFlag($mailbox, [$uid], $flag_key);
+            if ($enabled) {
+                $ok = method_exists($imap, 'flag')
+                    ? $imap->flag($mailbox, [$uid], $flag_key)
+                    : $imap->setFlag($mailbox, [$uid], $flag_key);
+            } else {
+                $ok = method_exists($imap, 'unflag')
+                    ? $imap->unflag($mailbox, [$uid], $flag_key)
+                    : $imap->unsetFlag($mailbox, [$uid], $flag_key);
+            }
 
             if (!$ok) {
                 throw new RuntimeException('IMAP flag update failed.');
@@ -305,7 +311,10 @@ class UnifiedInboxImapReader
                 throw new RuntimeException('Could not copy message to ' . $to_mailbox . '.');
             }
 
-            if (!$imap->delete($from_mailbox, [$uid])) {
+            $deleted = method_exists($imap, 'delete')
+                ? $imap->delete($from_mailbox, [$uid])
+                : $imap->flag($from_mailbox, [$uid], 'DELETED');
+            if (!$deleted) {
                 throw new RuntimeException('Message copied, but removing original failed.');
             }
 
@@ -344,7 +353,10 @@ class UnifiedInboxImapReader
             if (!$imap->select($mailbox)) {
                 throw new RuntimeException('Could not select mailbox ' . $mailbox . '.');
             }
-            if (!$imap->delete($mailbox, [$uid])) {
+            $deleted = method_exists($imap, 'delete')
+                ? $imap->delete($mailbox, [$uid])
+                : $imap->flag($mailbox, [$uid], 'DELETED');
+            if (!$deleted) {
                 throw new RuntimeException('Could not mark message as deleted.');
             }
             $imap->expunge($mailbox, [$uid]);
