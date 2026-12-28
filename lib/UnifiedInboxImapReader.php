@@ -143,12 +143,13 @@ class UnifiedInboxImapReader
             $rendered = '';
 
             foreach ($candidates as $candidate) {
-                $raw_body = $this->fetch_part_body_robust($imap, $mailbox, $uid, $candidate);
+                $already_decoded = false;
+                $raw_body = $this->fetch_part_body_robust($imap, $mailbox, $uid, $candidate, 2097152, $already_decoded);
                 if (!is_string($raw_body) || trim($raw_body) === '') {
                     continue;
                 }
 
-                $decoded = $this->decode_transfer_body_if_needed($raw_body, $candidate['encoding'] ?? '', $candidate['type']);
+                $decoded = $this->decode_transfer_body_if_needed($raw_body, $candidate['encoding'] ?? '', $candidate['type'], $already_decoded);
                 $charset = $candidate['charset'] !== '' ? $candidate['charset'] : (string) ($header->charset ?? 'UTF-8');
                 $utf8_body = $this->convert_to_utf8($decoded, $charset);
 
@@ -422,11 +423,12 @@ class UnifiedInboxImapReader
 
             $candidates = $this->order_candidate_parts($parts, $fallback_parts, ['text/plain', 'text/html']);
             foreach ($candidates as $candidate) {
-                $raw_body = $this->fetch_part_body_robust($imap, $mailbox, $uid, $candidate, 1048576);
+                $already_decoded = false;
+                $raw_body = $this->fetch_part_body_robust($imap, $mailbox, $uid, $candidate, 1048576, $already_decoded);
                 if (!is_string($raw_body) || trim($raw_body) === '') {
                     continue;
                 }
-                $decoded = $this->decode_transfer_body_if_needed($raw_body, $candidate['encoding'] ?? '', $candidate['type']);
+                $decoded = $this->decode_transfer_body_if_needed($raw_body, $candidate['encoding'] ?? '', $candidate['type'], $already_decoded);
                 $charset = $candidate['charset'] !== '' ? $candidate['charset'] : (string) ($header->charset ?? 'UTF-8');
                 $utf8_body = $this->convert_to_utf8($decoded, $charset);
                 if ($candidate['type'] === 'text/html') {
@@ -811,12 +813,13 @@ class UnifiedInboxImapReader
                 continue;
             }
 
-            $raw = $this->fetch_part_body_robust($imap, $mailbox, $uid, $img, $max_part_bytes * 2);
+            $cid_decoded = false;
+            $raw = $this->fetch_part_body_robust($imap, $mailbox, $uid, $img, $max_part_bytes * 2, $cid_decoded);
             if (!is_string($raw) || $raw === '') {
                 continue;
             }
             $binary = $raw;
-            if (in_array($img['encoding'], ['base64', '3'], true)) {
+            if (!$cid_decoded && in_array($img['encoding'], ['base64', '3'], true)) {
                 $compact = preg_replace('/\s+/', '', $raw);
                 if ($compact !== '' && preg_match('/^[A-Za-z0-9+\/=]+$/', $compact)) {
                     $decoded = base64_decode($compact, true);
@@ -824,6 +827,8 @@ class UnifiedInboxImapReader
                         $binary = $decoded;
                     }
                 }
+            } elseif (!$cid_decoded && in_array($img['encoding'], ['quoted-printable', '4'], true)) {
+                $binary = quoted_printable_decode($raw);
             }
             $len = strlen($binary);
             if ($len === 0 || $len > $max_part_bytes || ($total_bytes + $len) > $max_total_bytes) {
@@ -928,8 +933,10 @@ class UnifiedInboxImapReader
         string $mailbox,
         int $uid,
         array $part,
-        int $max_bytes = 2097152
+        int $max_bytes = 2097152,
+        bool &$already_decoded = false
     ): ?string {
+        $already_decoded = false;
         $part_path = trim((string) ($part['part'] ?? ''));
         $encoding = strtolower(trim((string) ($part['encoding'] ?? '')));
 
@@ -947,12 +954,15 @@ class UnifiedInboxImapReader
                 $max_bytes
             );
             if (is_string($body) && $body !== '') {
+                // rcube_imap_generic::handlePartBody() already applies transfer decoding when $encoding is supplied.
+                $already_decoded = in_array($encoding, ['quoted-printable', '4', 'base64', '3'], true);
                 return $body;
             }
             // Retry raw fetch without server-side/stream transfer decoding if handlePartBody returned false/empty.
             if ($encoding !== '') {
                 $raw = $imap->handlePartBody($mailbox, $uid, true, $section, null, null, null, false, $max_bytes);
                 if (is_string($raw) && $raw !== '') {
+                    $already_decoded = false;
                     return $raw;
                 }
             }
@@ -1141,17 +1151,44 @@ class UnifiedInboxImapReader
         return $this->normalize_header_component($value);
     }
 
-    private function decode_transfer_body_if_needed(string $body, $encoding, string $mime_type): string
-    {
+    private function decode_transfer_body_if_needed(
+        string $body,
+        $encoding,
+        string $mime_type,
+        bool $already_decoded = false
+    ): string {
         $encoding = strtolower(trim((string) $encoding));
         if (in_array($encoding, ['quoted-printable', '4'], true)) {
-            if (preg_match('/=(?:\r?\n|[0-9A-F]{2})/i', $body)) {
+            $has_raw_qp_attr = (bool) preg_match(
+                '/\b(?:href|src|style|class|width|height|border|align|valign|cellpadding|cellspacing|bgcolor|color|alt|title|content|charset|name|type)=3D["\']/i',
+                $body
+            );
+            if ($already_decoded && !$has_raw_qp_attr) {
+                return $body;
+            }
+            // Never double-decode HTML that already has plain attributes and no raw =3D / soft line breaks
+            // (URL query params like tag=ab9b85b8-... match generic /=[0-9A-F]{2}/i and would be corrupted).
+            if ($mime_type === 'text/html' && !$has_raw_qp_attr) {
+                $has_plain_html_attr = (bool) preg_match(
+                    '/\b(?:href|src|style|class|width|height|border|align|bgcolor|color)\s*=\s*["\']/i',
+                    $body
+                );
+                $has_soft_break = (bool) preg_match('/=\r?\n/', $body);
+                if ($has_plain_html_attr && !$has_soft_break) {
+                    return $body;
+                }
+            }
+            if ($has_raw_qp_attr || preg_match('/=(?:\r?\n|[0-9A-F]{2})/i', $body)) {
                 return quoted_printable_decode($body);
             }
             return $body;
         }
 
         if (!in_array($encoding, ['base64', '3'], true)) {
+            return $body;
+        }
+
+        if ($already_decoded) {
             return $body;
         }
 

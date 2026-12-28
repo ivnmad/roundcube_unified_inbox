@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.10
+ * @version 0.2.11
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';

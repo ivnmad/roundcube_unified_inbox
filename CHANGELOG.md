@@ -4,6 +4,11 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.11] - 2026-12-28
+
+### Fixed
+- Fixed **quoted-printable double-decoding** in `UnifiedInboxImapReader`: `rcube_imap_generic::handlePartBody()` already decodes `quoted-printable` / `base64` when passed the transfer encoding, and calling `quoted_printable_decode()` a second time whenever `/=[0-9A-F]{2}/i` matched corrupted URL query parameters such as eBay's image renderer (`tag=XX9b85b8-...` → `tag9b85b8-...`, `imgWidth=...` → `imgWidthD8`, `imgHeight=...` → `imgHeightD8`, `length=...` → `lengthD8`). Tracked `$already_decoded` from `fetch_part_body_robust()`, guarded `decode_transfer_body_if_needed()` against re-decoding HTML that already has plain attributes and no raw `=3D` escapes, and applied the same `$cid_decoded` guard in `build_cid_map()`.
+
 ## [0.2.10] - 2026-12-28
 
 ### Fixed
