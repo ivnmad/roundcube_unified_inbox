@@ -1,10 +1,13 @@
 /*
  * Integrate Unified Inbox with Gecka ident_switch 5.x without altering Gecka files.
  * Works regardless of plugin load order in Roundcube's $config['plugins'] array.
+ * Also handles in-place Ajax message loading, scroll preservation, and sandboxed
+ * message iframe auto-resizing.
  */
 (function () {
     var sentinel = '__unified_inbox__';
     var isUnifiedActive = window.location.search.indexOf('plugin.unified_inbox') !== -1;
+    var activeFetch = null;
 
     // 1. Capture-phase listener fires before Gecka's inline onchange="plugin_switchIdent_switch(this.value)".
     document.addEventListener('change', function (event) {
@@ -63,11 +66,250 @@
         return true;
     };
 
+    var getScrollKey = function () {
+        var params = new URLSearchParams(window.location.search);
+        return 'unified_inbox_scroll:' + (params.get('_folder') || 'inbox') + ':' + (params.get('_page') || '1');
+    };
+
+    var saveListScroll = function () {
+        var scroller = document.getElementById('messagelist-content');
+        if (!scroller) {
+            return;
+        }
+        try {
+            window.sessionStorage.setItem(getScrollKey(), String(scroller.scrollTop));
+        } catch (err) {
+            // Ignore storage errors in private browsing.
+        }
+    };
+
+    var restoreListScroll = function () {
+        var scroller = document.getElementById('messagelist-content');
+        if (!scroller) {
+            return;
+        }
+        try {
+            var saved = window.sessionStorage.getItem(getScrollKey());
+            if (saved !== null) {
+                var pos = parseInt(saved, 10);
+                if (!isNaN(pos) && pos >= 0) {
+                    scroller.scrollTop = pos;
+                }
+            }
+        } catch (err) {
+            // Ignore storage errors.
+        }
+        var selected = scroller.querySelector('li.unified-msg-item.is-selected');
+        if (selected && typeof selected.scrollIntoView === 'function') {
+            selected.scrollIntoView({ block: 'nearest' });
+        }
+    };
+
+    var sizeMessageFrame = function (frame) {
+        if (!frame) {
+            return;
+        }
+        try {
+            var doc = frame.contentDocument;
+            if (!doc || !doc.documentElement || !doc.body) {
+                return;
+            }
+            if (document.documentElement.classList.contains('dark-mode')) {
+                doc.body.classList.add('is-dark');
+            } else {
+                doc.body.classList.remove('is-dark');
+            }
+            var h = Math.max(
+                doc.body.scrollHeight || 0,
+                doc.documentElement.scrollHeight || 0,
+                160
+            );
+            frame.style.height = (h + 12) + 'px';
+        } catch (err) {
+            frame.style.minHeight = '420px';
+        }
+    };
+
+    var bindMessageFrames = function (root) {
+        var scope = root || document;
+        var frames = scope.querySelectorAll('iframe.unified-message-frame');
+        frames.forEach(function (frame) {
+            var update = function () {
+                sizeMessageFrame(frame);
+            };
+            frame.addEventListener('load', function () {
+                update();
+                try {
+                    var doc = frame.contentDocument;
+                    if (doc) {
+                        doc.querySelectorAll('img').forEach(function (img) {
+                            img.addEventListener('load', update);
+                            img.addEventListener('error', update);
+                        });
+                    }
+                } catch (err) {
+                    // Ignore cross-origin frame access errors.
+                }
+                setTimeout(update, 120);
+                setTimeout(update, 450);
+            });
+            if (frame.contentDocument && frame.contentDocument.readyState === 'complete') {
+                update();
+            }
+        });
+    };
+
+    var markRowSelected = function (linkEl) {
+        document.querySelectorAll('ul.unified-messagelist > li.unified-msg-item.is-selected').forEach(function (li) {
+            li.classList.remove('is-selected');
+            li.setAttribute('aria-selected', 'false');
+            var a = li.querySelector('a.unified-msg-row');
+            if (a) {
+                a.removeAttribute('aria-current');
+            }
+        });
+        if (!linkEl) {
+            return;
+        }
+        var item = linkEl.closest('li.unified-msg-item');
+        if (item) {
+            item.classList.add('is-selected');
+            item.setAttribute('aria-selected', 'true');
+        }
+        linkEl.setAttribute('aria-current', 'true');
+    };
+
+    var loadPane = function (paneUrl, pageUrl, pushState) {
+        var contentEl = document.getElementById('layout-content');
+        var listEl = document.getElementById('layout-list');
+        if (!contentEl || !paneUrl || typeof window.fetch !== 'function') {
+            if (pageUrl) {
+                saveListScroll();
+                window.location.href = pageUrl;
+            }
+            return;
+        }
+
+        if (activeFetch && typeof activeFetch.abort === 'function') {
+            activeFetch.abort();
+        }
+        var controller = typeof AbortController === 'function' ? new AbortController() : null;
+        activeFetch = controller;
+
+        contentEl.classList.add('is-loading');
+        contentEl.classList.add('selected');
+        if (listEl) {
+            listEl.classList.remove('selected');
+        }
+
+        var fetchOpts = {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        };
+        if (controller) {
+            fetchOpts.signal = controller.signal;
+        }
+
+        window.fetch(paneUrl, fetchOpts)
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { ok: res.ok, data: data };
+                });
+            })
+            .then(function (payload) {
+                if (controller && activeFetch !== controller) {
+                    return;
+                }
+                if (payload.data && typeof payload.data.html === 'string') {
+                    contentEl.innerHTML = payload.data.html;
+                    var frameContent = contentEl.querySelector('.content.frame-content');
+                    if (frameContent) {
+                        frameContent.scrollTop = 0;
+                    }
+                    bindMessageFrames(contentEl);
+                    if (pushState && pageUrl && window.history && typeof window.history.pushState === 'function') {
+                        window.history.pushState({ unifiedPaneUrl: paneUrl, pageUrl: pageUrl }, '', pageUrl);
+                    }
+                } else if (pageUrl) {
+                    saveListScroll();
+                    window.location.href = pageUrl;
+                }
+            })
+            .catch(function (err) {
+                if (err && err.name === 'AbortError') {
+                    return;
+                }
+                if (pageUrl) {
+                    saveListScroll();
+                    window.location.href = pageUrl;
+                }
+            })
+            .finally(function () {
+                if (!controller || activeFetch === controller) {
+                    contentEl.classList.remove('is-loading');
+                    activeFetch = null;
+                }
+            });
+    };
+
     $(function () {
         attachUnifiedOption();
-        // Run again after Gecka's own DOMReady handler finishes moving #ident-switch-wrapper.
         setTimeout(attachUnifiedOption, 0);
         setTimeout(attachUnifiedOption, 120);
+
+        if (isUnifiedActive) {
+            restoreListScroll();
+            bindMessageFrames(document);
+        }
+
+        // Intercept normal left-clicks on message rows so the list never refreshes or jumps.
+        document.addEventListener('click', function (event) {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                return;
+            }
+            var target = event.target;
+            if (!target || typeof target.closest !== 'function') {
+                return;
+            }
+            var rowLink = target.closest('a.unified-msg-row[data-pane-url]');
+            if (rowLink) {
+                event.preventDefault();
+                markRowSelected(rowLink);
+                saveListScroll();
+                loadPane(rowLink.getAttribute('data-pane-url'), rowLink.getAttribute('href'), true);
+                return;
+            }
+
+            var imgLink = target.closest('a.unified-load-images[data-pane-url]');
+            if (imgLink) {
+                event.preventDefault();
+                saveListScroll();
+                loadPane(imgLink.getAttribute('data-pane-url'), imgLink.getAttribute('href'), false);
+                return;
+            }
+        });
+
+        window.addEventListener('resize', function () {
+            document.querySelectorAll('iframe.unified-message-frame').forEach(sizeMessageFrame);
+        });
+
+        window.addEventListener('popstate', function () {
+            if (!isUnifiedActive) {
+                return;
+            }
+            var params = new URLSearchParams(window.location.search);
+            if (params.get('_uid')) {
+                var paneParams = new URLSearchParams(window.location.search);
+                paneParams.set('_action', 'plugin.unified_inbox_pane');
+                loadPane('./?' + paneParams.toString(), window.location.href, false);
+            } else {
+                saveListScroll();
+                window.location.reload();
+            }
+        });
+
+        // Save scroll position before POST actions (mark read, flag, move, delete) reload the view.
+        $('#layout-content').on('submit', 'form.unified-inline-form', saveListScroll);
 
         $('#unified-select-all').on('click', function () {
             $('#unified-inbox input[name="_accounts[]"]').prop('checked', true);
@@ -85,5 +327,8 @@
         });
     });
 
-    $(window).on('load', attachUnifiedOption);
+    $(window).on('load', function () {
+        attachUnifiedOption();
+        document.querySelectorAll('iframe.unified-message-frame').forEach(sizeMessageFrame);
+    });
 })();

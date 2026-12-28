@@ -4,6 +4,12 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.4] - 2026-12-28
+
+### Fixed
+- Added an in-place Ajax endpoint (`plugin.unified_inbox_pane`) so selecting a message updates only the reading pane instead of reloading the page and jumping the message list back to the top (with `history.pushState`/`popstate` support and `sessionStorage` scroll restoration after POST actions).
+- Isolated every rendered message body inside a sandboxed `srcdoc` iframe (no `allow-scripts`, `<base target="_blank">`, auto-resizing height) and removed `<body>` from `rcube_washtml` allowed elements so message HTML/CSS/fonts/wide tables can never alter Roundcube's font or shift the navigation bar.
+
 ## [0.2.3] - 2026-12-28
 
 ### Fixed

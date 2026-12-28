@@ -892,8 +892,8 @@ class UnifiedInboxImapReader
             'add_comments'    => false,
             'allow_remote'    => $load_remote_images,
             'blocked_src'     => $blocked_src,
-            'html_elements'   => ['body'],
-            'ignore_elements' => ['script', 'applet', 'embed', 'style'],
+            'html_elements'   => [],
+            'ignore_elements' => ['script', 'applet', 'embed', 'style', 'head', 'title', 'meta', 'link'],
             'charset'         => $target,
         ];
 
@@ -907,6 +907,10 @@ class UnifiedInboxImapReader
         } catch (Throwable $e) {
             $washed = '';
         }
+
+        // Remove any residual outer document tags and fixed/sticky positioning.
+        $washed = (string) preg_replace('/<\/?(?:html|head|body)\b[^>]*>/i', '', $washed);
+        $washed = (string) preg_replace('/position\s*:\s*(?:fixed|sticky)\s*;?/i', '', $washed);
 
         if (trim(strip_tags($washed)) === '' && stripos($washed, '<img') === false) {
             return '';

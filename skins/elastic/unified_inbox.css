@@ -1,5 +1,5 @@
 /*
- * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.3).
+ * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.4).
  * Uses isolated unified-* classes for the message list, searchbar, and footer
  * so Elastic's table.messagelist/span rules never distort row alignment.
  */
@@ -311,6 +311,23 @@ li.unified-msg-item.is-unread .unified-msg-subject {
 }
 
 /* Content pane toolbar & message display */
+#layout-content.unified-elastic-content {
+    min-width: 0;
+    overflow: hidden;
+    transition: opacity 120ms ease;
+}
+
+#layout-content.unified-elastic-content.is-loading {
+    opacity: .6;
+    pointer-events: none;
+}
+
+#layout-content.unified-elastic-content > .content.frame-content {
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
 .unified-elastic-content > .header {
     justify-content: flex-start !important;
 }
@@ -434,6 +451,22 @@ li.unified-msg-item.is-unread .unified-msg-subject {
     font-size: 14px;
     line-height: 1.55;
     overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+iframe.unified-message-frame {
+    display: block;
+    width: 100%;
+    min-height: 160px;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    border-radius: 3px;
+}
+
+html.dark-mode iframe.unified-message-frame {
+    background: #fff;
 }
 
 .unified-message-html {

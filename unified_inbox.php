@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.3
+ * @version 0.2.4
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';
@@ -40,6 +40,7 @@ class unified_inbox extends rcube_plugin
 
         $this->register_action('plugin.unified_inbox', [$this, 'action']);
         $this->register_action('plugin.unified_inbox_message', [$this, 'message_action']);
+        $this->register_action('plugin.unified_inbox_pane', [$this, 'message_pane_action']);
         $this->register_action('plugin.unified_inbox_op', [$this, 'message_operation_action']);
         $this->register_action('plugin.unified_inbox_reply', [$this, 'reply_action']);
         $this->register_action('plugin.unified_inbox_prefs', [$this, 'preferences_action']);
@@ -86,6 +87,55 @@ class unified_inbox extends rcube_plugin
     public function message_action()
     {
         $this->send_plugin_page('Unified Inbox', true);
+    }
+
+    /** Ajax endpoint returning only the message reading pane HTML so the list stays scrolled in place. */
+    public function message_pane_action()
+    {
+        $rc = rcmail::get_instance();
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate');
+
+        $accounts = (new UnifiedInboxAccountProvider($rc))->get_accounts();
+        $selected = $this->selected_accounts($accounts);
+        $account_key = (string) rcube_utils::get_input_value('_account', rcube_utils::INPUT_GET);
+        $mailbox = trim((string) rcube_utils::get_input_value('_mbox', rcube_utils::INPUT_GET)) ?: 'INBOX';
+        $uid = (int) rcube_utils::get_input_value('_uid', rcube_utils::INPUT_GET);
+        $folder = $this->normalize_unified_folder((string) rcube_utils::get_input_value('_folder', rcube_utils::INPUT_GET));
+        $page = max(1, (int) rcube_utils::get_input_value('_page', rcube_utils::INPUT_GET));
+        $filter_account = (string) rcube_utils::get_input_value('_filter_account', rcube_utils::INPUT_GET);
+        $search_query = trim((string) rcube_utils::get_input_value('_q', rcube_utils::INPUT_GET));
+        $load_images = (int) rcube_utils::get_input_value('_load_images', rcube_utils::INPUT_GET) === 1;
+
+        $account = $this->find_selected_account($accounts, $selected, $account_key);
+        if (!$account || $uid < 1) {
+            http_response_code(404);
+            echo json_encode([
+                'ok'   => false,
+                'html' => '<div class="header"><span class="header-title">Error</span></div>'
+                    . '<div class="content frame-content"><div class="ui-alert">' . rcube::Q($this->gettext('message_unavailable')) . '</div></div>',
+            ]);
+            exit;
+        }
+
+        $filter_qs = '&amp;_folder=' . rawurlencode($folder)
+            . ($filter_account !== '' ? '&amp;_filter_account=' . rawurlencode($filter_account) : '')
+            . ($search_query !== '' ? '&amp;_q=' . rawurlencode($search_query) : '');
+
+        $pane_html = $this->render_message_pane(
+            $rc,
+            $account,
+            $uid,
+            $mailbox,
+            $folder,
+            $page,
+            $filter_account,
+            $filter_qs,
+            $load_images
+        );
+
+        echo json_encode(['ok' => true, 'html' => $pane_html]);
+        exit;
     }
 
     /** Phase 4: Reply / Reply All using the originating account identity and SMTP server. */
@@ -581,6 +631,11 @@ class unified_inbox extends rcube_plugin
                     . '&amp;_mbox=' . rawurlencode($message['folder'])
                     . '&amp;_uid=' . (int) $message['uid'] . $filter_qs;
 
+                $pane_url = './?_task=mail&amp;_action=plugin.unified_inbox_pane&amp;_page=' . $page
+                    . '&amp;_account=' . rawurlencode($message['account_key'])
+                    . '&amp;_mbox=' . rawurlencode($message['folder'])
+                    . '&amp;_uid=' . (int) $message['uid'] . $filter_qs;
+
                 $item_classes = ['unified-msg-item'];
                 if (empty($message['seen'])) {
                     $item_classes[] = 'is-unread';
@@ -593,7 +648,7 @@ class unified_inbox extends rcube_plugin
                 }
 
                 $html .= '<li class="' . implode(' ', $item_classes) . '" role="option" aria-selected="' . ($is_selected ? 'true' : 'false') . '">';
-                $html .= '<a class="unified-msg-row" href="' . $open_url . '"' . ($is_selected ? ' aria-current="true"' : '') . '>';
+                $html .= '<a class="unified-msg-row" href="' . $open_url . '" data-pane-url="' . $pane_url . '"' . ($is_selected ? ' aria-current="true"' : '') . '>';
                 $html .= '<div class="unified-msg-line unified-msg-top">';
                 $html .= '<span class="unified-msg-sender" title="' . rcube::Q($sender_raw) . '">';
                 if (empty($message['seen'])) {
@@ -729,11 +784,16 @@ class unified_inbox extends rcube_plugin
             $html .= '<tr><td class="header-title">' . rcube::Q($this->gettext('account')) . '</td><td class="header">' . rcube::Q($account['label']) . ' · ' . rcube::Q($mailbox) . '</td></tr>';
             $html .= '</tbody></table></div></div></div>';
 
+            $pane_base_url = './?_task=mail&amp;_action=plugin.unified_inbox_pane&amp;_page=' . $page
+                . '&amp;_account=' . rawurlencode($account['key'])
+                . '&amp;_mbox=' . rawurlencode($mailbox)
+                . '&amp;_uid=' . $uid . $filter_qs;
+
             $html .= '<div id="message-content"><div class="rightcol">';
             if (!empty($message['has_remote_images']) && !$load_images) {
                 $html .= '<div id="message-objects"><div class="notice">'
                     . '<span>Remote images are blocked to protect your privacy.</span>'
-                    . '<a class="btn btn-sm btn-secondary button" href="' . $base_url . '&amp;_load_images=1">' . rcube::Q($this->gettext('load_images')) . '</a>'
+                    . '<a class="btn btn-sm btn-secondary button unified-load-images" href="' . $base_url . '&amp;_load_images=1" data-pane-url="' . $pane_base_url . '&amp;_load_images=1">' . rcube::Q($this->gettext('load_images')) . '</a>'
                     . '</div></div>';
             }
             if (!empty($message['attachments'])) {
@@ -744,7 +804,7 @@ class unified_inbox extends rcube_plugin
                 }
                 $html .= '</ul>';
             }
-            $html .= '<div id="messagebody" class="unified-message-body">' . $message['body_html'] . '</div>';
+            $html .= '<div id="messagebody" class="unified-message-body">' . $this->build_message_iframe((string) $message['body_html']) . '</div>';
             $html .= '</div></div></div>';
             return $html;
         } catch (Throwable $e) {
@@ -866,5 +926,34 @@ class unified_inbox extends rcube_plugin
             return date('M j', $timestamp);
         }
         return date('Y-m-d', $timestamp);
+    }
+    /** Wrap sanitized email HTML in a sandboxed iframe so no message CSS/font/width can affect Roundcube's shell. */
+    private function build_message_iframe(string $body_html): string
+    {
+        $is_plain = strpos($body_html, 'unified-message-plain') !== false;
+        $body_class = $is_plain ? 'is-plain' : 'is-html';
+        $srcdoc = '<!doctype html><html><head><meta charset="utf-8">'
+            . '<base target="_blank">'
+            . '<style>'
+            . 'html,body{margin:0;padding:0;background:#fff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;overflow-x:auto;overflow-y:hidden;overflow-wrap:anywhere;}'
+            . 'body{padding:4px 2px 24px;}'
+            . 'body.is-plain.is-dark{background:#21292c;color:#e5ecee;}'
+            . 'body.is-plain.is-dark a{color:#37beff;}'
+            . 'img{max-width:100%;height:auto;}'
+            . 'table{max-width:100%;}'
+            . 'pre,code{white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12.5px;}'
+            . 'blockquote{margin:.6em 0;padding-left:.85em;border-left:2px solid #cbd5e1;color:#475569;}'
+            . 'body.is-plain.is-dark blockquote{border-left-color:#475569;color:#94a3b8;}'
+            . 'p{margin-block:.55em;}'
+            . 'a{color:#1769aa;}'
+            . '.unified-message-html{max-width:100%;overflow-x:auto;}'
+            . '.unified-message-plain{word-break:break-word;}'
+            . '.hint{color:#64748b;}'
+            . '</style></head><body class="' . $body_class . '">' . $body_html . '</body></html>';
+
+        return '<iframe class="unified-message-frame" title="Message content" '
+            . 'sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" '
+            . 'referrerpolicy="no-referrer" '
+            . 'srcdoc="' . htmlspecialchars($srcdoc, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></iframe>';
     }
 }
