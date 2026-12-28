@@ -105,10 +105,11 @@
         }
     };
 
-    var sizeMessageFrame = function (frame) {
-        if (!frame) {
+    var sizeMessageFrame = function (frame, allowShrink) {
+        if (!frame || frame.__unifiedSizing) {
             return;
         }
+        frame.__unifiedSizing = true;
         try {
             var doc = frame.contentDocument;
             if (!doc || !doc.body) {
@@ -119,12 +120,19 @@
             } else {
                 doc.body.classList.remove('is-dark');
             }
-            // Collapse height momentarily so scrollHeight reflects true content height (no stuck gap).
-            frame.style.height = '1px';
-            var h = Math.max(doc.body.scrollHeight || 0, 64);
-            frame.style.height = (h + 4) + 'px';
+            if (allowShrink) {
+                frame.style.height = '1px';
+            }
+            var h = Math.max(
+                doc.body.scrollHeight || 0,
+                doc.documentElement ? (doc.documentElement.scrollHeight || 0) : 0,
+                64
+            );
+            frame.style.height = (h + 6) + 'px';
         } catch (err) {
             frame.style.minHeight = '320px';
+        } finally {
+            frame.__unifiedSizing = false;
         }
     };
 
@@ -132,31 +140,34 @@
         var scope = root || document;
         var frames = scope.querySelectorAll('iframe.unified-message-frame');
         frames.forEach(function (frame) {
-            var update = function () {
-                sizeMessageFrame(frame);
+            var updateShrink = function () {
+                sizeMessageFrame(frame, true);
+            };
+            var updateGrow = function () {
+                sizeMessageFrame(frame, false);
             };
             frame.addEventListener('load', function () {
-                update();
+                updateShrink();
                 try {
                     var doc = frame.contentDocument;
                     if (doc && doc.body) {
                         doc.querySelectorAll('img').forEach(function (img) {
-                            img.addEventListener('load', update);
-                            img.addEventListener('error', update);
+                            img.addEventListener('load', updateGrow);
+                            img.addEventListener('error', updateGrow);
                         });
                         if (typeof ResizeObserver === 'function') {
-                            var ro = new ResizeObserver(update);
+                            var ro = new ResizeObserver(updateGrow);
                             ro.observe(doc.body);
                         }
                     }
                 } catch (err) {
                     // Ignore cross-origin frame access errors.
                 }
-                setTimeout(update, 120);
-                setTimeout(update, 500);
+                setTimeout(updateGrow, 120);
+                setTimeout(updateGrow, 500);
             });
             if (frame.contentDocument && frame.contentDocument.readyState === 'complete') {
-                update();
+                updateShrink();
             }
         });
     };

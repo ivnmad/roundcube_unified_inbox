@@ -1,5 +1,5 @@
 /*
- * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.8).
+ * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.9).
  * Uses isolated unified-* classes for the message list, searchbar, footer,
  * and reading pane header so Elastic's rules never hide metadata or distort layout.
  */
@@ -334,27 +334,35 @@ li.unified-msg-item.is-unread .unified-msg-subject {
 
 .unified-reader-bar {
     gap: .5rem;
-    padding-left: .75rem;
-    padding-right: .75rem;
+    padding: 8px 12px !important;
+    height: auto !important;
+    min-height: 58px;
+    align-items: center;
+    overflow: visible !important;
 }
 
 .unified-toolbar {
-    display: flex;
-    flex-wrap: nowrap;
+    display: flex !important;
+    flex-wrap: wrap !important;
     align-items: center;
     gap: 6px;
     flex: 1 1 auto;
     min-width: 0;
-    overflow-x: auto;
-    padding: 4px 0;
+    overflow: visible !important;
+    padding: 2px 0;
 }
 
 .unified-toolbar form.unified-inline-form {
-    display: inline-flex;
+    display: inline-flex !important;
+    flex-wrap: nowrap !important;
     align-items: center;
     gap: 4px;
-    margin: 0;
-    flex-shrink: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    flex: 0 0 auto;
+    position: static !important;
+    float: none !important;
+    width: auto !important;
 }
 
 .unified-tb-btn {
@@ -374,9 +382,21 @@ li.unified-msg-item.is-unread .unified-msg-subject {
     text-decoration: none !important;
     white-space: nowrap;
     cursor: pointer;
-    flex-shrink: 0;
+    flex: 0 0 auto;
+    position: static !important;
+    float: none !important;
+    transform: none !important;
     box-sizing: border-box;
     transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+/* Keep toggle buttons constant width so Flag/Unflag and Mark read/unread never shift Move. */
+.unified-tb-btn.is-seen-toggle {
+    min-width: 112px;
+}
+
+.unified-tb-btn.is-flag-toggle {
+    min-width: 82px;
 }
 
 .unified-tb-btn:hover {
@@ -433,7 +453,10 @@ li.unified-msg-item.is-unread .unified-msg-subject {
     color: #334155;
     font-size: 12px;
     box-sizing: border-box;
-    flex-shrink: 0;
+    flex: 0 0 auto;
+    position: static !important;
+    float: none !important;
+    transform: none !important;
 }
 
 .unified-reader-empty {

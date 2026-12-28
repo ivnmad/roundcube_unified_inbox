@@ -4,6 +4,13 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.9] - 2026-12-28
+
+### Fixed
+- Fixed HTTP `200 OK` images inside eBay/table-based HTML emails collapsing to `0px` width by removing global `table { max-width: 100%; }`, `overflow-wrap: anywhere`, and `overflow-y: hidden` from the preview iframe's `html, body` (keeping `max-width: 100%` scoped to standalone `p > img` / `.unified-message-html > img` while `.unified-message-html` scrolls horizontally if needed).
+- Eliminated `ResizeObserver` feedback/re-entrancy issues in `sizeMessageFrame()` by guarding execution, measuring both `body.scrollHeight` and `documentElement.scrollHeight`, and only resetting height to `1px` on initial load rather than inside observer callbacks.
+- Stabilized the reading-pane toolbar so **Move** never shifts or slips under **Delete** when toggling **Flag/Unflag** or **Mark read/unread** (fixed `min-width` on toggle buttons, `flex-wrap: wrap` with `height: auto`, `position: static`, and removed Elastic's `role="toolbar"` collision).
+
 ## [0.2.8] - 2026-12-28
 
 ### Fixed

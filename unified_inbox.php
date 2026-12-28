@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.8
+ * @version 0.2.9
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';
@@ -730,9 +730,9 @@ class unified_inbox extends rcube_plugin
                 . '&amp;_mbox=' . rawurlencode($mailbox)
                 . '&amp;_uid=' . $uid . $filter_qs;
 
-            $html = '<div class="header unified-reader-bar" role="toolbar">';
+            $html = '<div class="header unified-reader-bar">';
             $html .= '<a class="button icon back-list-button" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . $page . $filter_qs . '"><span class="inner">Back</span></a>';
-            $html .= '<div class="unified-toolbar" role="toolbar">';
+            $html .= '<div class="unified-toolbar" role="group" aria-label="Message actions">';
             $html .= '<a class="unified-tb-btn is-primary" href="./?_task=mail&amp;_action=plugin.unified_inbox_reply&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '&amp;_account=' . rawurlencode($account['key']) . '&amp;_mbox=' . rawurlencode($mailbox) . '&amp;_uid=' . $uid . '" title="' . rcube::Q($this->gettext('reply')) . '">'
                 . $this->toolbar_icon('reply') . '<span>' . rcube::Q($this->gettext('reply')) . '</span></a>';
             $html .= '<a class="unified-tb-btn" href="./?_task=mail&amp;_action=plugin.unified_inbox_reply&amp;_all=1&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '&amp;_account=' . rawurlencode($account['key']) . '&amp;_mbox=' . rawurlencode($mailbox) . '&amp;_uid=' . $uid . '" title="' . rcube::Q($this->gettext('reply_all')) . '">'
@@ -741,12 +741,12 @@ class unified_inbox extends rcube_plugin
             $seen_op = !empty($message['seen']) ? 'mark_unread' : 'mark_read';
             $seen_label = !empty($message['seen']) ? $this->gettext('mark_unread') : $this->gettext('mark_read');
             $seen_icon = !empty($message['seen']) ? 'mail_unread' : 'mail_read';
-            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $seen_op, $seen_label, $seen_icon);
+            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $seen_op, $seen_label, $seen_icon, 'is-seen-toggle');
 
             $is_flagged = !empty($message['flagged']);
             $flag_op = $is_flagged ? 'unflag' : 'flag';
             $flag_label = $is_flagged ? $this->gettext('unflag') : $this->gettext('flag');
-            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $flag_op, $flag_label, $is_flagged ? 'unflag' : 'flag', $is_flagged ? 'is-flagged' : '');
+            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $flag_op, $flag_label, $is_flagged ? 'unflag' : 'flag', 'is-flag-toggle' . ($is_flagged ? ' is-flagged' : ''));
 
             if (count($folders) > 1) {
                 $html .= '<form method="post" action="./?_task=mail&amp;_action=plugin.unified_inbox_op" class="unified-inline-form unified-move-form">';
@@ -968,20 +968,20 @@ class unified_inbox extends rcube_plugin
             . '<meta name="referrer" content="no-referrer">'
             . '<base target="_blank">'
             . '<style>'
-            . 'html,body{margin:0;padding:0;height:auto!important;min-height:0!important;background:#fff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.48;overflow-x:auto;overflow-y:hidden;overflow-wrap:anywhere;}'
-            . 'body{padding:2px 2px 8px;}'
+            . 'html,body{margin:0;padding:0;height:auto!important;min-height:0!important;background:#fff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.48;overflow-x:auto;}'
+            . 'body{padding:2px 2px 10px;}'
             . 'body.is-plain.is-dark{background:#21292c;color:#e5ecee;}'
             . 'body.is-plain.is-dark a{color:#37beff;}'
-            . 'img{max-width:100%;height:auto;vertical-align:middle;}'
-            . 'table{max-width:100%;}'
+            . 'img{height:auto;vertical-align:middle;}'
+            . '.unified-message-html > img, p > img{max-width:100%;}'
             . 'pre,code{white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12.5px;}'
             . 'blockquote{margin:.45em 0;padding-left:.85em;border-left:2px solid #cbd5e1;color:#475569;}'
             . 'body.is-plain.is-dark blockquote{border-left-color:#475569;color:#94a3b8;}'
-            . 'p{margin-block:.35em;}'
+            . 'p{margin-block:.35em;overflow-wrap:anywhere;}'
             . 'p:empty{display:none;}'
             . 'a{color:#1769aa;}'
             . '.unified-message-html{max-width:100%;overflow-x:auto;}'
-            . '.unified-message-plain{word-break:break-word;}'
+            . '.unified-message-plain{word-break:break-word;overflow-wrap:anywhere;}'
             . '.hint{color:#64748b;}'
             . '</style></head><body class="' . $body_class . '">' . $body_html . '</body></html>';
 
