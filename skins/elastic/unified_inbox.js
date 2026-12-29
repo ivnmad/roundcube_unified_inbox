@@ -327,18 +327,92 @@
         }).join('');
     };
 
+    var resolveTinyMceBaseUrl = function () {
+        var scriptEl = document.querySelector('script[src*="tinymce.min.js"], script[src*="tinymce.js"]');
+        if (scriptEl && scriptEl.src) {
+            try {
+                var parsed = new URL(scriptEl.src, window.location.href);
+                var cleanPath = parsed.pathname.replace(/\/tinymce(?:\.min)?\.js$/i, '');
+                if (cleanPath && cleanPath !== parsed.pathname) {
+                    return parsed.origin + cleanPath;
+                }
+            } catch (err) {
+                var raw = scriptEl.src.replace(/[?#].*$/, '');
+                var stripped = raw.replace(/\/tinymce(?:\.min)?\.js$/i, '');
+                if (stripped && stripped !== raw) {
+                    return stripped;
+                }
+            }
+        }
+        if (window.tinymce && window.tinymce.baseURL) {
+            try {
+                return new URL(String(window.tinymce.baseURL), window.location.href).href.replace(/\/+$/, '');
+            } catch (err) {
+                return String(window.tinymce.baseURL).replace(/\/+$/, '');
+            }
+        }
+        var envBase = window.rcmail && window.rcmail.env && window.rcmail.env.unified_tinymce_base;
+        if (envBase) {
+            try {
+                return new URL(String(envBase), window.location.href).href.replace(/\/+$/, '');
+            } catch (err) {
+                return String(envBase).replace(/\/+$/, '');
+            }
+        }
+        return '';
+    };
+
+    var restorePlainFallback = function (bodyEl, plainFallback, isHtmlInput, toggleBtn, reason) {
+        destroyComposeEditor();
+        if (bodyEl) {
+            bodyEl.style.display = '';
+            bodyEl.style.visibility = '';
+            bodyEl.removeAttribute('aria-hidden');
+            if (plainFallback && (!bodyEl.value || !bodyEl.value.trim())) {
+                bodyEl.value = plainFallback;
+            }
+        }
+        if (isHtmlInput) {
+            isHtmlInput.value = '0';
+        }
+        if (toggleBtn) {
+            toggleBtn.hidden = true;
+            toggleBtn.setAttribute('data-mode', 'plain');
+            var span = toggleBtn.querySelector('span');
+            if (span) {
+                span.textContent = 'Plain text';
+            }
+        }
+        if (reason && window.console && typeof window.console.warn === 'function') {
+            window.console.warn('Unified Inbox: TinyMCE fallback to plain text (' + reason + ').');
+        }
+    };
+
     var startTinyMce = function (bodyEl, htmlContent, plainFallback, isHtmlInput, toggleBtn) {
         if (!window.tinymce || typeof window.tinymce.init !== 'function') {
+            restorePlainFallback(bodyEl, plainFallback, isHtmlInput, toggleBtn, 'tinymce unavailable');
             return false;
         }
         destroyComposeEditor();
         var isDark = document.documentElement.classList.contains('dark-mode');
-        var baseUrl = (window.rcmail && window.rcmail.env && window.rcmail.env.unified_tinymce_base) || 'program/js/tinymce';
+        var baseUrl = resolveTinyMceBaseUrl();
+        var suffix = (window.rcmail && window.rcmail.env && typeof window.rcmail.env.unified_tinymce_suffix === 'string')
+            ? window.rcmail.env.unified_tinymce_suffix
+            : '.min';
         var bqColor = isDark ? '#94a3b8' : '#475569';
         var bqBorder = isDark ? '#475569' : '#cbd5e1';
         var initialHtml = (htmlContent && String(htmlContent).trim() !== '')
             ? String(htmlContent)
             : plainToEditorHtml(plainFallback || '');
+
+        var initFinished = false;
+        var fellBack = false;
+        var watchdog = setTimeout(function () {
+            if (!initFinished) {
+                fellBack = true;
+                restorePlainFallback(bodyEl, plainFallback, isHtmlInput, toggleBtn, 'init timeout; base_url=' + baseUrl);
+            }
+        }, 2500);
 
         var populateQuote = function (editor) {
             try {
@@ -362,6 +436,16 @@
         };
 
         var finalizeEditorUi = function (editor) {
+            if (fellBack) {
+                try {
+                    editor.remove();
+                } catch (err) {
+                    // Ignore late teardown errors.
+                }
+                return;
+            }
+            initFinished = true;
+            clearTimeout(watchdog);
             populateQuote(editor);
             try {
                 editor.focus();
@@ -382,6 +466,9 @@
             }
             // Extra safety check in case TinyMCE finishes attaching body asynchronously.
             setTimeout(function () {
+                if (fellBack) {
+                    return;
+                }
                 try {
                     var currentText = (editor.getContent({ format: 'text' }) || '').trim();
                     if (!currentText && (initialHtml || plainFallback)) {
@@ -393,51 +480,56 @@
             }, 80);
         };
 
+        var initConfig = {
+            selector: '#unified-compose-body',
+            theme: 'silver',
+            suffix: suffix,
+            skin: isDark ? 'oxide-dark' : 'oxide',
+            content_css: isDark ? 'dark' : 'default',
+            menubar: false,
+            branding: false,
+            promotion: false,
+            statusbar: true,
+            resize: true,
+            height: 380,
+            min_height: 240,
+            plugins: 'lists link autolink code',
+            toolbar: 'undo redo | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright | bullist numlist outdent indent | blockquote link removeformat | code',
+            convert_urls: false,
+            relative_urls: false,
+            remove_script_host: false,
+            entity_encoding: 'raw',
+            content_style: 'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;margin:10px 14px;}blockquote{margin:.5em 0 .5em .2em;padding-left:.85em;border-left:2px solid ' + bqBorder + ';color:' + bqColor + ';}',
+            init_instance_callback: function (editor) {
+                finalizeEditorUi(editor);
+            },
+            setup: function (editor) {
+                editor.on('change input keyup', function () {
+                    editor.save();
+                });
+            },
+        };
+        if (baseUrl) {
+            initConfig.base_url = baseUrl;
+        }
+
         try {
-            var result = window.tinymce.init({
-                selector: '#unified-compose-body',
-                base_url: baseUrl,
-                suffix: '.min',
-                skin: isDark ? 'oxide-dark' : 'oxide',
-                content_css: isDark ? 'dark' : 'default',
-                menubar: false,
-                branding: false,
-                promotion: false,
-                statusbar: true,
-                resize: true,
-                height: 380,
-                min_height: 240,
-                plugins: 'lists link autolink code',
-                toolbar: 'undo redo | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright | bullist numlist outdent indent | blockquote link removeformat | code',
-                convert_urls: false,
-                relative_urls: false,
-                remove_script_host: false,
-                entity_encoding: 'raw',
-                content_style: 'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;margin:10px 14px;}blockquote{margin:.5em 0 .5em .2em;padding-left:.85em;border-left:2px solid ' + bqBorder + ';color:' + bqColor + ';}',
-                init_instance_callback: function (editor) {
-                    finalizeEditorUi(editor);
-                },
-                setup: function (editor) {
-                    editor.on('change input keyup', function () {
-                        editor.save();
-                    });
-                },
-            });
+            var result = window.tinymce.init(initConfig);
             if (result && typeof result.catch === 'function') {
-                result.catch(function () {
-                    if (isHtmlInput) {
-                        isHtmlInput.value = '0';
+                result.catch(function (err) {
+                    if (!initFinished) {
+                        fellBack = true;
+                        clearTimeout(watchdog);
+                        restorePlainFallback(bodyEl, plainFallback, isHtmlInput, toggleBtn, (err && err.message) || 'init promise rejected');
                     }
-                    if (plainFallback && (!bodyEl.value || !bodyEl.value.trim())) {
-                        bodyEl.value = plainFallback;
-                    }
-                    bodyEl.style.visibility = '';
                 });
             }
             return true;
         } catch (err) {
-            if (isHtmlInput) {
-                isHtmlInput.value = '0';
+            if (!initFinished) {
+                fellBack = true;
+                clearTimeout(watchdog);
+                restorePlainFallback(bodyEl, plainFallback, isHtmlInput, toggleBtn, (err && err.message) || 'init threw');
             }
             return false;
         }
@@ -476,12 +568,7 @@
         }
 
         if (!window.tinymce || typeof window.tinymce.init !== 'function') {
-            if (isHtmlInput) {
-                isHtmlInput.value = '0';
-            }
-            if (toggleBtn) {
-                toggleBtn.hidden = true;
-            }
+            restorePlainFallback(bodyEl, plainSeedEl ? plainSeedEl.value : bodyEl.value, isHtmlInput, toggleBtn, '');
             return;
         }
 
@@ -504,12 +591,15 @@
                     var plainText = '';
                     if (editor) {
                         plainText = editor.getContent({ format: 'text' });
-                    } else if (plainSeedEl) {
+                    }
+                    if ((!plainText || !plainText.trim()) && plainSeedEl) {
                         plainText = plainSeedEl.value;
                     }
                     destroyComposeEditor();
                     bodyEl.value = plainText;
+                    bodyEl.style.display = '';
                     bodyEl.style.visibility = '';
+                    bodyEl.removeAttribute('aria-hidden');
                     if (isHtmlInput) {
                         isHtmlInput.value = '0';
                     }
@@ -519,8 +609,11 @@
                     }
                     bodyEl.focus();
                 } else {
-                    var htmlNext = plainToEditorHtml(bodyEl.value);
-                    startTinyMce(bodyEl, htmlNext, bodyEl.value, isHtmlInput, toggleBtn);
+                    var seedPlain = (bodyEl.value && bodyEl.value.trim()) ? bodyEl.value : (plainSeedEl ? plainSeedEl.value : '');
+                    var htmlNext = plainToEditorHtml(seedPlain);
+                    if (!startTinyMce(bodyEl, htmlNext, seedPlain, isHtmlInput, toggleBtn)) {
+                        restorePlainFallback(bodyEl, seedPlain, isHtmlInput, toggleBtn, 'toggle retry failed');
+                    }
                 }
             });
         }

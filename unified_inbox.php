@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.14
+ * @version 0.2.15
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';
@@ -236,9 +236,23 @@ class unified_inbox extends rcube_plugin
         }
 
         // Load Roundcube's bundled TinyMCE editor so the reply box matches Roundcube Compose.
-        if (defined('INSTALL_PATH') && file_exists(INSTALL_PATH . 'program/js/tinymce/tinymce.min.js')) {
-            $rc->output->include_script('tinymce/tinymce.min.js');
-            $rc->output->set_env('unified_tinymce_base', 'program/js/tinymce');
+        if (defined('INSTALL_PATH')) {
+            $tinymce_dir = INSTALL_PATH . 'program/js/tinymce';
+            $has_min_theme = file_exists($tinymce_dir . '/themes/silver/theme.min.js');
+            $has_raw_theme = file_exists($tinymce_dir . '/themes/silver/theme.js');
+            if (file_exists($tinymce_dir . '/tinymce.min.js') && ($has_min_theme || $has_raw_theme)) {
+                $rc->output->include_script('tinymce/tinymce.min.js');
+                $tinymce_base = '';
+                if (method_exists($rc->output, 'asset_url')) {
+                    $asset = (string) $rc->output->asset_url('program/js/tinymce');
+                    $tinymce_base = (string) preg_replace('/[?#].*$/', '', $asset);
+                }
+                if ($tinymce_base === '') {
+                    $tinymce_base = 'program/js/tinymce';
+                }
+                $rc->output->set_env('unified_tinymce_base', rtrim($tinymce_base, '/'));
+                $rc->output->set_env('unified_tinymce_suffix', $has_min_theme ? '.min' : '');
+            }
         }
 
         $this->send_plugin_page('Unified Inbox - Reply', true);

@@ -1,5 +1,5 @@
 /*
- * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.14).
+ * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.15).
  * Uses isolated unified-* classes for the message list, searchbar, footer,
  * and reading pane header so Elastic's rules never hide metadata or distort layout.
  */
@@ -433,6 +433,10 @@ li.unified-msg-item.is-unread .unified-msg-subject {
     transform: none !important;
     box-sizing: border-box;
     transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.unified-tb-btn[hidden] {
+    display: none !important;
 }
 
 /* Keep toggle buttons constant width so Flag/Unflag and Mark read/unread never shift Move. */

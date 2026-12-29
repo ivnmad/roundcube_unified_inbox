@@ -4,6 +4,13 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.15] - 2026-12-29
+
+### Fixed
+- Fixed **missing quoted message and `"On ..., ... wrote:"` line** caused by TinyMCE failing to load `../program/js/tinymce/themes/silver/theme.min.js` (HTTP 404): `unified_inbox.js` now resolves TinyMCE's `base_url` as an absolute URL directly from the loaded `<script src*="tinymce">` tag (with `asset_url()` and `theme.min.js`/`theme.js` checks in `unified_inbox.php`).
+- Added an automatic **plain-text fallback watchdog** (2.5s timeout + promise rejection handler) so if TinyMCE ever fails to initialize, any hidden editor shell is removed and the populated `<textarea>` (with `"On ..., ... wrote:"` and the full quote) stays visible instead of showing a blank box.
+- Fixed `.unified-tb-btn[hidden]` so `display: inline-flex !important` no longer overrides the `hidden` attribute on the **Plain text** button before TinyMCE finishes loading.
+
 ## [0.2.14] - 2026-12-29
 
 ### Added
