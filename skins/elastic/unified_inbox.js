@@ -8,6 +8,15 @@
     var sentinel = '__unified_inbox__';
     var isUnifiedActive = window.location.search.indexOf('plugin.unified_inbox') !== -1;
     var activeFetch = null;
+    // Remember whichever Gecka account is already active in the PHP session BEFORE we
+    // display "Unified Inbox" in the dropdown. Returning to that same account must NOT
+    // invoke Gecka's plugin_switchIdent_switch(), because Gecka can overwrite $_SESSION['password']
+    // with an empty $_SESSION['password_iswitch'] when switching primary -> primary.
+    var initialAccountValue = null;
+
+    var redirectToActiveMailbox = function () {
+        window.location.href = './?_task=mail&_mbox=INBOX';
+    };
 
     // 1. Capture-phase listener fires before Gecka's inline onchange="plugin_switchIdent_switch(this.value)".
     document.addEventListener('change', function (event) {
@@ -20,6 +29,12 @@
                 event.stopImmediatePropagation();
                 event.preventDefault();
                 window.location.href = './?_task=mail&_action=plugin.unified_inbox';
+                return;
+            }
+            if (isUnifiedActive && initialAccountValue !== null && String(target.value) === String(initialAccountValue)) {
+                event.stopImmediatePropagation();
+                event.preventDefault();
+                redirectToActiveMailbox();
             }
         }
     }, true);
@@ -30,6 +45,10 @@
             var wrapped = function (val) {
                 if (val === sentinel) {
                     window.location.href = './?_task=mail&_action=plugin.unified_inbox';
+                    return false;
+                }
+                if (isUnifiedActive && initialAccountValue !== null && String(val) === String(initialAccountValue)) {
+                    redirectToActiveMailbox();
                     return false;
                 }
                 return origSwitch.apply(this, arguments);
@@ -45,6 +64,20 @@
         var $switcher = $('#plugin-ident_switch-account, select#ident_switch, select[name="_ident_switch"]').first();
         if (!$switcher.length) {
             return false;
+        }
+
+        if (isUnifiedActive && initialAccountValue === null) {
+            var currentVal = $switcher.val();
+            if (currentVal !== null && currentVal !== undefined && String(currentVal) !== sentinel) {
+                initialAccountValue = String(currentVal);
+            } else {
+                var $sel = $switcher.find('option[selected]').filter(function () {
+                    return this.value !== sentinel;
+                }).first();
+                if ($sel.length) {
+                    initialAccountValue = String($sel.val());
+                }
+            }
         }
 
         var $existing = $switcher.find('option').filter(function () {
@@ -294,13 +327,19 @@
         }).join('');
     };
 
-    var startTinyMce = function (bodyEl, htmlContent, isHtmlInput, toggleBtn) {
+    var startTinyMce = function (bodyEl, htmlContent, plainFallback, isHtmlInput, toggleBtn) {
         if (!window.tinymce || typeof window.tinymce.init !== 'function') {
             return false;
         }
         destroyComposeEditor();
         var isDark = document.documentElement.classList.contains('dark-mode');
         var baseUrl = (window.rcmail && window.rcmail.env && window.rcmail.env.unified_tinymce_base) || 'program/js/tinymce';
+        var bqColor = isDark ? '#94a3b8' : '#475569';
+        var bqBorder = isDark ? '#475569' : '#cbd5e1';
+        var initialHtml = (htmlContent && String(htmlContent).trim() !== '')
+            ? String(htmlContent)
+            : plainToEditorHtml(plainFallback || '');
+
         try {
             var result = window.tinymce.init({
                 selector: '#unified-compose-body',
@@ -313,7 +352,7 @@
                 promotion: false,
                 statusbar: true,
                 resize: true,
-                height: 360,
+                height: 380,
                 min_height: 240,
                 plugins: 'lists link autolink code',
                 toolbar: 'undo redo | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright | bullist numlist outdent indent | blockquote link removeformat | code',
@@ -321,10 +360,23 @@
                 relative_urls: false,
                 remove_script_host: false,
                 entity_encoding: 'raw',
-                content_style: 'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;margin:10px 14px;}blockquote{margin:.5em 0 .5em .2em;padding-left:.85em;border-left:2px solid #cbd5e1;color:#475569;}',
+                content_style: 'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;margin:10px 14px;}blockquote{margin:.5em 0 .5em .2em;padding-left:.85em;border-left:2px solid ' + bqBorder + ';color:' + bqColor + ';}',
                 setup: function (editor) {
                     editor.on('init', function () {
-                        editor.setContent(htmlContent || '<p><br></p>');
+                        try {
+                            editor.setContent(initialHtml);
+                            var checkText = (editor.getContent({ format: 'text' }) || '').trim();
+                            if (!checkText && plainFallback && String(plainFallback).trim() !== '') {
+                                editor.setContent(plainToEditorHtml(plainFallback));
+                            }
+                        } catch (err) {
+                            try {
+                                editor.setContent(plainToEditorHtml(plainFallback || ''));
+                            } catch (innerErr) {
+                                // Leave textarea content intact on failure.
+                            }
+                        }
+                        editor.save();
                         editor.focus();
                         try {
                             editor.selection.setCursorLocation(editor.getBody(), 0);
@@ -352,6 +404,9 @@
                 result.catch(function () {
                     if (isHtmlInput) {
                         isHtmlInput.value = '0';
+                    }
+                    if (plainFallback && (!bodyEl.value || !bodyEl.value.trim())) {
+                        bodyEl.value = plainFallback;
                     }
                     bodyEl.style.visibility = '';
                 });
@@ -396,8 +451,9 @@
             return;
         }
 
-        var initialHtml = htmlSeedEl ? htmlSeedEl.value : plainToEditorHtml(bodyEl.value);
-        startTinyMce(bodyEl, initialHtml, isHtmlInput, toggleBtn);
+        var plainFallback = plainSeedEl ? plainSeedEl.value : bodyEl.value;
+        var initialHtml = htmlSeedEl ? htmlSeedEl.value : '';
+        startTinyMce(bodyEl, initialHtml, plainFallback, isHtmlInput, toggleBtn);
 
         if (toggleBtn && !toggleBtn.__unifiedBound) {
             toggleBtn.__unifiedBound = true;
@@ -425,7 +481,7 @@
                     bodyEl.focus();
                 } else {
                     var htmlNext = plainToEditorHtml(bodyEl.value);
-                    startTinyMce(bodyEl, htmlNext, isHtmlInput, toggleBtn);
+                    startTinyMce(bodyEl, htmlNext, bodyEl.value, isHtmlInput, toggleBtn);
                 }
             });
         }

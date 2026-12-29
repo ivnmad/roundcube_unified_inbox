@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.12
+ * @version 0.2.13
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';
@@ -965,10 +965,11 @@ class unified_inbox extends rcube_plugin
             . '<input id="unified-compose-subject" type="text" name="_subject" required="required" value="' . rcube::Q($ctx['subject']) . '"></div>';
         $html .= '</div>';
 
+        $charset = defined('RCUBE_CHARSET') ? RCUBE_CHARSET : 'UTF-8';
         $html .= '<div class="unified-compose-editor">';
-        $html .= '<textarea id="unified-compose-body" name="_body" rows="16" spellcheck="true">' . rcube::Q($ctx['quoted_body']) . '</textarea>';
-        $html .= '<textarea id="unified-compose-plain-seed" hidden="hidden" aria-hidden="true">' . rcube::Q($ctx['quoted_body']) . '</textarea>';
-        $html .= '<textarea id="unified-compose-html-seed" hidden="hidden" aria-hidden="true">' . rcube::Q($ctx['quoted_html']) . '</textarea>';
+        $html .= '<textarea id="unified-compose-body" name="_body" rows="16" spellcheck="true">' . htmlspecialchars((string) $ctx['quoted_body'], ENT_QUOTES | ENT_SUBSTITUTE, $charset) . '</textarea>';
+        $html .= '<textarea id="unified-compose-plain-seed" hidden="hidden" aria-hidden="true">' . htmlspecialchars((string) $ctx['quoted_body'], ENT_QUOTES | ENT_SUBSTITUTE, $charset) . '</textarea>';
+        $html .= '<textarea id="unified-compose-html-seed" hidden="hidden" aria-hidden="true">' . htmlspecialchars((string) $ctx['quoted_html'], ENT_QUOTES | ENT_SUBSTITUTE, $charset) . '</textarea>';
         $html .= '</div>';
 
         $html .= '<div class="unified-compose-footer">';

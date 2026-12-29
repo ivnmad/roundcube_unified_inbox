@@ -4,6 +4,12 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.13] - 2026-12-29
+
+### Fixed
+- Fixed **empty password / missing primary account** when switching from Unified Inbox back to the main individual email address: `unified_inbox.js` now captures the already-active Gecka account ID before setting the dropdown to `Unified Inbox`, and navigates directly to `./?_task=mail&_mbox=INBOX` instead of letting Gecka's `plugin_switchIdent_switch()` re-switch the primary account onto an empty `$_SESSION['password_iswitch']`.
+- Fixed **missing original email** in the Reply editor by replacing `rcube::Q()` (which injects `<br />` tags and can drop large HTML strings inside `<textarea>`) with `htmlspecialchars(..., ENT_QUOTES | ENT_SUBSTITUTE, $charset)`, adding a raw-body fallback in `fetch_reply_context()`, and adding a plain-text fallback inside TinyMCE's `init` handler if the HTML quote renders empty.
+
 ## [0.2.12] - 2026-12-29
 
 ### Fixed

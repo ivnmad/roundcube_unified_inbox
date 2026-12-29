@@ -461,6 +461,22 @@ class UnifiedInboxImapReader
                 }
             }
 
+            // Raw-body fallback if BODYSTRUCTURE yielded nothing displayable.
+            if ($plain_quote === '' && $html_quote === '') {
+                $raw_text = $this->fetch_part_body_robust($imap, $mailbox, $uid, ['part' => '', 'encoding' => '', 'type' => 'text/plain'], 1048576);
+                if (is_string($raw_text) && trim($raw_text) !== '') {
+                    $utf8_raw = $this->convert_to_utf8($raw_text, (string) ($header->charset ?? 'UTF-8'));
+                    if (preg_match('/<\s*(?:!doctype|html|body|div|p|table|br|span)\b/i', $utf8_raw)) {
+                        $unused_remote = false;
+                        $cid_map = $this->build_cid_map($imap, $mailbox, $uid, $inline_images, $utf8_raw);
+                        $html_quote = $this->wash_email_html($utf8_raw, false, $unused_remote, $cid_map);
+                        $plain_quote = $this->html_to_plain_text($utf8_raw);
+                    } else {
+                        $plain_quote = trim($utf8_raw);
+                    }
+                }
+            }
+
             $new_references = trim(implode(' ', array_filter([$references, $message_id])));
             $quoted_lines = [];
             foreach (explode("\n", str_replace("\r\n", "\n", $plain_quote)) as $line) {
@@ -470,7 +486,8 @@ class UnifiedInboxImapReader
             $attribution = sprintf('On %s, %s wrote:', $date ?: 'earlier', $from ?: 'sender');
             $quoted_body = "\n\n" . $attribution . "\n" . implode("\n", $quoted_lines);
 
-            if ($html_quote === '' && $plain_quote !== '') {
+            $html_visible_text = trim(html_entity_decode(strip_tags($html_quote), ENT_QUOTES | ENT_HTML5, RCUBE_CHARSET));
+            if (($html_quote === '' || $html_visible_text === '') && $plain_quote !== '') {
                 $html_quote = nl2br(htmlspecialchars($plain_quote, ENT_QUOTES | ENT_SUBSTITUTE, RCUBE_CHARSET));
             }
             $quoted_html = '<p><br></p>'
