@@ -4,6 +4,13 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.12] - 2026-12-29
+
+### Fixed
+- Integrated Roundcube's bundled **TinyMCE** rich-text editor into the Reply / Reply All view (with a clean **HTML / Plain text** toggle, `multipart/alternative` sending in `UnifiedInboxMailer`, and Roundcube Elastic dark-mode styling) and fixed raw HTML leaking into the reply quote by stripping HTML comments and HTML inside mislabeled `text/plain` parts.
+- Removed Elastic's `.header` class from `.unified-reader-bar` and forced `order: 0` on toolbar items, plus wired **Cancel** / **Back** on the Reply pane to in-place Ajax loading (`data-pane-url`)—eliminating the **Move** button jumping under **Delete** on full-page loads or after cancelling a reply.
+- Added an AI-written code disclaimer to `README.md`.
+
 ## [0.2.11] - 2026-12-28
 
 ### Fixed

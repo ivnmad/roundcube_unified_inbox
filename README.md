@@ -2,7 +2,7 @@
 
 An independent Roundcube plugin that provides a Thunderbird-style **Unified Inbox** across your primary mailbox and enabled **Gecka `ident_switch`** accounts, without modifying Roundcube core or Gecka source files.
 
-## Features (v0.2.11)
+## Features (v0.2.12)
 
 - **Account Discovery & Selection**: Lists your primary mailbox and enabled Gecka `ident_switch` accounts under **Settings → Unified Inbox**, with Select All / Deselect All and persistent per-user preferences.
 - **Chronological Merged View**: Combines message headers from selected accounts into a native Elastic view with per-account failure isolation.
@@ -28,7 +28,7 @@ An independent Roundcube plugin that provides a Thunderbird-style **Unified Inbo
 2. Extract `unified_inbox` into `/var/www/html/roundcube/plugins/unified_inbox`:
    ```bash
    sudo rm -rf /var/www/html/roundcube/plugins/unified_inbox
-   sudo tar -xzf unified_inbox-0.2.11.tar.gz -C /var/www/html/roundcube/plugins/
+   sudo tar -xzf unified_inbox-0.2.12.tar.gz -C /var/www/html/roundcube/plugins/
    sudo chown -R www-data:www-data /var/www/html/roundcube/plugins/unified_inbox
    ```
 3. Run PHP syntax checks across every plugin file:
@@ -45,3 +45,8 @@ cd /var/www/html/roundcube/plugins
 sudo rm -rf unified_inbox
 sudo mv unified_inbox.backup-YYYYMMDD unified_inbox
 ```
+
+## Disclaimer
+
+This plugin's code was written using AI. Please review, test, and verify it in your own environment before relying on it in production.
+

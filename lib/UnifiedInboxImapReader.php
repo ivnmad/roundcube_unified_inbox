@@ -407,11 +407,14 @@ class UnifiedInboxImapReader
             }
 
             $plain_quote = '';
+            $html_quote = '';
+            $inline_images = [];
             $structure = $header->bodystructure ?? $imap->getStructure($mailbox, $uid, true);
             $parts = [];
             $fallback_parts = [];
             if (is_array($structure) && $structure) {
                 $this->collect_text_parts($structure, '', $parts, $fallback_parts);
+                $this->collect_inline_images($structure, '', $inline_images);
             } else {
                 $fallback_parts[] = [
                     'part'     => '',
@@ -421,7 +424,7 @@ class UnifiedInboxImapReader
                 ];
             }
 
-            $candidates = $this->order_candidate_parts($parts, $fallback_parts, ['text/plain', 'text/html']);
+            $candidates = $this->order_candidate_parts($parts, $fallback_parts, ['text/html', 'text/plain']);
             foreach ($candidates as $candidate) {
                 $already_decoded = false;
                 $raw_body = $this->fetch_part_body_robust($imap, $mailbox, $uid, $candidate, 1048576, $already_decoded);
@@ -431,11 +434,29 @@ class UnifiedInboxImapReader
                 $decoded = $this->decode_transfer_body_if_needed($raw_body, $candidate['encoding'] ?? '', $candidate['type'], $already_decoded);
                 $charset = $candidate['charset'] !== '' ? $candidate['charset'] : (string) ($header->charset ?? 'UTF-8');
                 $utf8_body = $this->convert_to_utf8($decoded, $charset);
-                if ($candidate['type'] === 'text/html') {
-                    $utf8_body = $this->html_to_plain_text($utf8_body);
+                $looks_like_html = $candidate['type'] === 'text/html'
+                    || (bool) preg_match('/<\s*(?:!doctype|html|body|div|p|table|br|span|head|style)\b/i', $utf8_body);
+
+                if ($looks_like_html) {
+                    if ($html_quote === '') {
+                        $unused_remote = false;
+                        $cid_map = $this->build_cid_map($imap, $mailbox, $uid, $inline_images, $utf8_body);
+                        $washed = $this->wash_email_html($utf8_body, false, $unused_remote, $cid_map);
+                        if ($washed !== '') {
+                            $html_quote = $washed;
+                        }
+                    }
+                    if ($plain_quote === '') {
+                        $plain_quote = $this->html_to_plain_text($utf8_body);
+                    }
+                } else {
+                    $trimmed = trim($utf8_body);
+                    if ($trimmed !== '' && $plain_quote === '') {
+                        $plain_quote = $trimmed;
+                    }
                 }
-                $plain_quote = trim($utf8_body);
-                if ($plain_quote !== '') {
+
+                if ($plain_quote !== '' && $html_quote !== '') {
                     break;
                 }
             }
@@ -449,18 +470,26 @@ class UnifiedInboxImapReader
             $attribution = sprintf('On %s, %s wrote:', $date ?: 'earlier', $from ?: 'sender');
             $quoted_body = "\n\n" . $attribution . "\n" . implode("\n", $quoted_lines);
 
+            if ($html_quote === '' && $plain_quote !== '') {
+                $html_quote = nl2br(htmlspecialchars($plain_quote, ENT_QUOTES | ENT_SUBSTITUTE, RCUBE_CHARSET));
+            }
+            $quoted_html = '<p><br></p>'
+                . '<p id="reply-intro">' . htmlspecialchars($attribution, ENT_QUOTES | ENT_SUBSTITUTE, RCUBE_CHARSET) . '</p>'
+                . '<blockquote type="cite">' . $html_quote . '</blockquote>';
+
             return [
-                'uid'         => $uid,
-                'folder'      => $mailbox,
-                'to'          => $to_list,
-                'cc'          => $cc_list,
-                'subject'     => $reply_subject,
-                'in_reply_to' => $message_id,
-                'references'  => $new_references,
-                'quoted_body' => $quoted_body,
-                'orig_from'   => $from,
-                'orig_date'   => $date,
-                'orig_subject'=> $subject,
+                'uid'          => $uid,
+                'folder'       => $mailbox,
+                'to'           => $to_list,
+                'cc'           => $cc_list,
+                'subject'      => $reply_subject,
+                'in_reply_to'  => $message_id,
+                'references'   => $new_references,
+                'quoted_body'  => $quoted_body,
+                'quoted_html'  => $quoted_html,
+                'orig_from'    => $from,
+                'orig_date'    => $date,
+                'orig_subject' => $subject,
             ];
         }, 12);
     }
@@ -1067,11 +1096,15 @@ class UnifiedInboxImapReader
     private function html_to_plain_text(string $html): string
     {
         $target = defined('RCUBE_CHARSET') ? RCUBE_CHARSET : 'UTF-8';
-        $clean = preg_replace('/<(?:style|script|head)\b[^>]*>.*?<\/(?:style|script|head)>/is', '', $html);
-        $clean = preg_replace('/<(?:br|p|div|li|tr|h[1-6])\b[^>]*>/i', "\n", (string) $clean);
+        $clean = preg_replace('/<!--.*?-->/s', '', $html);
+        $clean = preg_replace('/<(?:style|script|head|title|noscript)\b[^>]*>.*?<\/(?:style|script|head|title|noscript)>/is', '', (string) $clean);
+        $clean = preg_replace('/<(?:br|p|div|li|tr|h[1-6]|blockquote)\b[^>]*>/i', "\n", (string) $clean);
+        $clean = preg_replace('/<\/(?:p|div|li|tr|h[1-6]|blockquote)>/i', "\n", (string) $clean);
         $text = strip_tags((string) $clean);
         $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, $target);
-        $text = preg_replace("/\n{3,}/", "\n\n", str_replace("\r\n", "\n", $text));
+        $text = str_replace(["\r\n", "\r", "\xC2\xA0"], ["\n", "\n", ' '], $text);
+        $text = preg_replace('/[ \t]+\n/', "\n", $text);
+        $text = preg_replace("/\n{3,}/", "\n\n", (string) $text);
         return trim((string) $text);
     }
 

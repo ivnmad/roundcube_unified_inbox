@@ -1,5 +1,5 @@
 /*
- * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.11).
+ * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.12).
  * Uses isolated unified-* classes for the message list, searchbar, footer,
  * and reading pane header so Elastic's rules never hide metadata or distort layout.
  */
@@ -332,16 +332,49 @@ li.unified-msg-item.is-unread .unified-msg-subject {
     justify-content: flex-start !important;
 }
 
+/* Standalone reader/compose top bar (does NOT use Elastic .header so ui.js/layout.less never reorder Move/Delete). */
 .unified-reader-bar {
     display: flex !important;
     flex-direction: row !important;
     justify-content: flex-start !important;
+    align-items: center;
     gap: .5rem;
-    padding: 8px 12px !important;
+    padding: 8px 14px !important;
     height: auto !important;
     min-height: 58px;
-    align-items: center;
+    background: #f4f4f4;
+    border-bottom: 1px solid #d4dbdf;
+    box-sizing: border-box;
+    flex-shrink: 0;
     overflow: visible !important;
+}
+
+.unified-reader-bar-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #2c363a;
+}
+
+.unified-reader-back {
+    display: none;
+    align-items: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    background: #fff;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 500;
+    text-decoration: none !important;
+    flex: 0 0 auto;
+}
+
+@media (max-width: 768px) {
+    .unified-reader-back {
+        display: inline-flex;
+    }
 }
 
 .unified-toolbar {
@@ -355,6 +388,13 @@ li.unified-msg-item.is-unread .unified-msg-subject {
     padding: 2px 0;
 }
 
+.unified-toolbar > * {
+    order: 0 !important;
+    position: static !important;
+    float: none !important;
+    transform: none !important;
+}
+
 .unified-toolbar form.unified-inline-form {
     display: inline-flex !important;
     flex-wrap: nowrap !important;
@@ -363,6 +403,7 @@ li.unified-msg-item.is-unread .unified-msg-subject {
     margin: 0 !important;
     padding: 0 !important;
     flex: 0 0 auto;
+    order: 0 !important;
     position: static !important;
     float: none !important;
     width: auto !important;
@@ -386,6 +427,7 @@ li.unified-msg-item.is-unread .unified-msg-subject {
     white-space: nowrap;
     cursor: pointer;
     flex: 0 0 auto;
+    order: 0 !important;
     position: static !important;
     float: none !important;
     transform: none !important;
@@ -620,12 +662,121 @@ html.dark-mode iframe.unified-message-frame {
     word-break: break-word;
 }
 
-/* Reply panel inside #layout-content */
-.unified-reply-wrap { padding: 1.25rem 1.4rem; max-width: 56rem; }
-.unified-reply-grid { display: flex; flex-direction: column; gap: .5rem; margin-bottom: .75rem; }
-.unified-reply-grid label { display: grid; grid-template-columns: 5rem 1fr; align-items: center; gap: .5rem; font-size: .875rem; }
-.unified-reply-body textarea { width: 100%; font-size: .9rem; box-sizing: border-box; }
-.unified-reply-actions { margin-top: .75rem; display: flex; gap: .5rem; }
+/* Roundcube Elastic-style compose / reply pane inside #layout-content */
+.unified-compose-title {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+    white-space: nowrap;
+}
+
+.unified-compose-wrap {
+    display: flex !important;
+    flex-direction: column;
+    padding: 0 !important;
+    background: #fff;
+    min-height: 0;
+}
+
+.unified-compose-form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+}
+
+.unified-compose-headers {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 18px 8px;
+    border-bottom: 1px solid #e5e7eb;
+    background: #f9fafb;
+    gap: 6px;
+}
+
+.unified-compose-row {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+}
+
+.unified-compose-row label {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #64748b;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.unified-compose-row input[type="text"] {
+    width: 100%;
+    height: 30px;
+    padding: 0 9px;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    background: #fff;
+    color: #1f2937;
+    font-size: 13px;
+    box-sizing: border-box;
+}
+
+.unified-compose-row input[type="text"]:focus {
+    outline: none;
+    border-color: #1769aa;
+}
+
+.unified-compose-row input[readonly] {
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.unified-compose-editor {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 320px;
+    padding: 0;
+    background: #fff;
+}
+
+.unified-compose-editor textarea#unified-compose-body {
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 320px;
+    padding: 14px 18px;
+    border: 0;
+    outline: none;
+    resize: vertical;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #1f2937;
+    background: #fff;
+}
+
+.unified-compose-editor .tox-tinymce {
+    border: 0 !important;
+    border-radius: 0 !important;
+    flex: 1 1 auto;
+}
+
+.unified-compose-footer {
+    padding: 8px 18px;
+    border-top: 1px solid #e5e7eb;
+    background: #f9fafb;
+    font-size: 11.5px;
+    color: #64748b;
+}
+
+.unified-compose-hint strong {
+    color: #334155;
+    font-weight: 600;
+}
 
 /* Roundcube Elastic dark-mode alignment */
 html.dark-mode .unified-searchbar,
@@ -775,4 +926,53 @@ html.dark-mode .unified-tb-btn.is-danger {
 
 html.dark-mode .unified-tb-btn.is-danger:hover {
     background: #3f1d1d;
+}
+
+html.dark-mode .unified-reader-bar {
+    background: #1b2225;
+    border-bottom-color: #364147;
+}
+
+html.dark-mode .unified-reader-bar-title,
+html.dark-mode .unified-compose-title {
+    color: #b4c5cc;
+}
+
+html.dark-mode .unified-reader-back {
+    background: #21292c;
+    border-color: #3e4a50;
+    color: #d1dce0;
+}
+
+html.dark-mode .unified-compose-wrap,
+html.dark-mode .unified-compose-editor,
+html.dark-mode .unified-compose-editor textarea#unified-compose-body {
+    background: #21292c;
+    color: #e5ecee;
+}
+
+html.dark-mode .unified-compose-headers,
+html.dark-mode .unified-compose-footer {
+    background: #1b2225;
+    border-color: #364147;
+    color: #9cb0b8;
+}
+
+html.dark-mode .unified-compose-row label {
+    color: #9cb0b8;
+}
+
+html.dark-mode .unified-compose-row input[type="text"] {
+    background: #21292c;
+    border-color: #3e4a50;
+    color: #e5ecee;
+}
+
+html.dark-mode .unified-compose-row input[readonly] {
+    background: #171d20;
+    color: #9cb0b8;
+}
+
+html.dark-mode .unified-compose-hint strong {
+    color: #e5ecee;
 }

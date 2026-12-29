@@ -234,12 +234,14 @@
                     return;
                 }
                 if (payload.data && typeof payload.data.html === 'string') {
+                    destroyComposeEditor();
                     contentEl.innerHTML = payload.data.html;
                     var frameContent = contentEl.querySelector('.content.frame-content');
                     if (frameContent) {
                         frameContent.scrollTop = 0;
                     }
                     bindMessageFrames(contentEl);
+                    initComposeEditor(contentEl);
                     if (pushState && pageUrl && window.history && typeof window.history.pushState === 'function') {
                         window.history.pushState({ unifiedPaneUrl: paneUrl, pageUrl: pageUrl }, '', pageUrl);
                     }
@@ -265,6 +267,170 @@
             });
     };
 
+    var destroyComposeEditor = function () {
+        if (window.tinymce && typeof window.tinymce.get === 'function') {
+            var existing = window.tinymce.get('unified-compose-body');
+            if (existing) {
+                try {
+                    existing.remove();
+                } catch (err) {
+                    // Ignore teardown errors.
+                }
+            }
+        }
+    };
+
+    var escapeHtml = function (text) {
+        return String(text || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    };
+
+    var plainToEditorHtml = function (text) {
+        var lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+        return lines.map(function (line) {
+            return line === '' ? '<p><br></p>' : '<p>' + escapeHtml(line) + '</p>';
+        }).join('');
+    };
+
+    var startTinyMce = function (bodyEl, htmlContent, isHtmlInput, toggleBtn) {
+        if (!window.tinymce || typeof window.tinymce.init !== 'function') {
+            return false;
+        }
+        destroyComposeEditor();
+        var isDark = document.documentElement.classList.contains('dark-mode');
+        var baseUrl = (window.rcmail && window.rcmail.env && window.rcmail.env.unified_tinymce_base) || 'program/js/tinymce';
+        try {
+            var result = window.tinymce.init({
+                selector: '#unified-compose-body',
+                base_url: baseUrl,
+                suffix: '.min',
+                skin: isDark ? 'oxide-dark' : 'oxide',
+                content_css: isDark ? 'dark' : 'default',
+                menubar: false,
+                branding: false,
+                promotion: false,
+                statusbar: true,
+                resize: true,
+                height: 360,
+                min_height: 240,
+                plugins: 'lists link autolink code',
+                toolbar: 'undo redo | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright | bullist numlist outdent indent | blockquote link removeformat | code',
+                convert_urls: false,
+                relative_urls: false,
+                remove_script_host: false,
+                entity_encoding: 'raw',
+                content_style: 'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;margin:10px 14px;}blockquote{margin:.5em 0 .5em .2em;padding-left:.85em;border-left:2px solid #cbd5e1;color:#475569;}',
+                setup: function (editor) {
+                    editor.on('init', function () {
+                        editor.setContent(htmlContent || '<p><br></p>');
+                        editor.focus();
+                        try {
+                            editor.selection.setCursorLocation(editor.getBody(), 0);
+                        } catch (err) {
+                            // Ignore cursor placement quirks.
+                        }
+                        if (isHtmlInput) {
+                            isHtmlInput.value = '1';
+                        }
+                        if (toggleBtn) {
+                            toggleBtn.hidden = false;
+                            toggleBtn.setAttribute('data-mode', 'html');
+                            var span = toggleBtn.querySelector('span');
+                            if (span) {
+                                span.textContent = 'Plain text';
+                            }
+                        }
+                    });
+                    editor.on('change input keyup', function () {
+                        editor.save();
+                    });
+                },
+            });
+            if (result && typeof result.catch === 'function') {
+                result.catch(function () {
+                    if (isHtmlInput) {
+                        isHtmlInput.value = '0';
+                    }
+                    bodyEl.style.visibility = '';
+                });
+            }
+            return true;
+        } catch (err) {
+            if (isHtmlInput) {
+                isHtmlInput.value = '0';
+            }
+            return false;
+        }
+    };
+
+    var initComposeEditor = function (root) {
+        var scope = root || document;
+        var bodyEl = scope.querySelector('#unified-compose-body');
+        if (!bodyEl) {
+            return;
+        }
+        var form = bodyEl.closest('form');
+        var isHtmlInput = scope.querySelector('#unified-compose-is-html');
+        var htmlSeedEl = scope.querySelector('#unified-compose-html-seed');
+        var plainSeedEl = scope.querySelector('#unified-compose-plain-seed');
+        var toggleBtn = scope.querySelector('#unified-editor-toggle');
+
+        if (form && !form.__unifiedBound) {
+            form.__unifiedBound = true;
+            form.addEventListener('submit', function () {
+                if (isHtmlInput && isHtmlInput.value === '1' && window.tinymce && typeof window.tinymce.triggerSave === 'function') {
+                    window.tinymce.triggerSave();
+                }
+            });
+        }
+
+        if (!window.tinymce || typeof window.tinymce.init !== 'function') {
+            if (isHtmlInput) {
+                isHtmlInput.value = '0';
+            }
+            if (toggleBtn) {
+                toggleBtn.hidden = true;
+            }
+            return;
+        }
+
+        var initialHtml = htmlSeedEl ? htmlSeedEl.value : plainToEditorHtml(bodyEl.value);
+        startTinyMce(bodyEl, initialHtml, isHtmlInput, toggleBtn);
+
+        if (toggleBtn && !toggleBtn.__unifiedBound) {
+            toggleBtn.__unifiedBound = true;
+            toggleBtn.addEventListener('click', function () {
+                var currentMode = toggleBtn.getAttribute('data-mode');
+                var labelSpan = toggleBtn.querySelector('span');
+                if (currentMode === 'html') {
+                    var editor = window.tinymce.get('unified-compose-body');
+                    var plainText = '';
+                    if (editor) {
+                        plainText = editor.getContent({ format: 'text' });
+                    } else if (plainSeedEl) {
+                        plainText = plainSeedEl.value;
+                    }
+                    destroyComposeEditor();
+                    bodyEl.value = plainText;
+                    bodyEl.style.visibility = '';
+                    if (isHtmlInput) {
+                        isHtmlInput.value = '0';
+                    }
+                    toggleBtn.setAttribute('data-mode', 'plain');
+                    if (labelSpan) {
+                        labelSpan.textContent = 'HTML editor';
+                    }
+                    bodyEl.focus();
+                } else {
+                    var htmlNext = plainToEditorHtml(bodyEl.value);
+                    startTinyMce(bodyEl, htmlNext, isHtmlInput, toggleBtn);
+                }
+            });
+        }
+    };
+
     $(function () {
         attachUnifiedOption();
         setTimeout(attachUnifiedOption, 0);
@@ -273,6 +439,7 @@
         if (isUnifiedActive) {
             restoreListScroll();
             bindMessageFrames(document);
+            initComposeEditor(document);
         }
 
         // Intercept normal left-clicks on message rows so the list never refreshes or jumps.
@@ -290,6 +457,14 @@
                 markRowSelected(rowLink);
                 saveListScroll();
                 loadPane(rowLink.getAttribute('data-pane-url'), rowLink.getAttribute('href'), true);
+                return;
+            }
+
+            var cancelLink = target.closest('a.unified-cancel-reply[data-pane-url]');
+            if (cancelLink) {
+                event.preventDefault();
+                saveListScroll();
+                loadPane(cancelLink.getAttribute('data-pane-url'), cancelLink.getAttribute('href'), true);
                 return;
             }
 

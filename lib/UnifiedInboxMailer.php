@@ -24,6 +24,7 @@ class UnifiedInboxMailer
         $cc = trim((string) ($params['cc'] ?? ''));
         $subject = trim((string) ($params['subject'] ?? ''));
         $body = (string) ($params['body'] ?? '');
+        $is_html = !empty($params['is_html']);
         $in_reply_to = trim((string) ($params['in_reply_to'] ?? ''));
         $references = trim((string) ($params['references'] ?? ''));
 
@@ -40,7 +41,25 @@ class UnifiedInboxMailer
         $from_header = $from_name !== '' ? sprintf('"%s" <%s>', addcslashes($from_name, '"\\'), $from_email) : $from_email;
 
         $mime = new Mail_mime("\r\n");
-        $mime->setTXTBody($body);
+        if ($is_html) {
+            $html_body = $body;
+            if (stripos($html_body, '<html') === false) {
+                $html_body = '<!doctype html><html><head><meta charset="' . RCUBE_CHARSET . '"></head>'
+                    . '<body style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;">'
+                    . $html_body
+                    . '</body></html>';
+            }
+            $plain_fallback = preg_replace('/<!--.*?-->/s', '', $body);
+            $plain_fallback = preg_replace('/<(?:style|script|head)\b[^>]*>.*?<\/(?:style|script|head)>/is', '', (string) $plain_fallback);
+            $plain_fallback = preg_replace('/<(?:br|p|div|li|tr|h[1-6]|blockquote)\b[^>]*>/i', "\n", (string) $plain_fallback);
+            $plain_fallback = html_entity_decode(strip_tags((string) $plain_fallback), ENT_QUOTES | ENT_HTML5, RCUBE_CHARSET);
+            $plain_fallback = trim((string) preg_replace("/\n{3,}/", "\n\n", str_replace(["\r\n", "\r", "\xC2\xA0"], ["\n", "\n", ' '], $plain_fallback)));
+
+            $mime->setTXTBody($plain_fallback);
+            $mime->setHTMLBody($html_body);
+        } else {
+            $mime->setTXTBody($body);
+        }
 
         $headers = [
             'From'       => $from_header,
@@ -60,10 +79,14 @@ class UnifiedInboxMailer
             $headers['References'] = $references;
         }
 
-        $msg_body = $mime->get([
+        $mime_params = [
             'head_charset' => RCUBE_CHARSET,
             'text_charset' => RCUBE_CHARSET,
-        ]);
+        ];
+        if ($is_html) {
+            $mime_params['html_charset'] = RCUBE_CHARSET;
+        }
+        $msg_body = $mime->get($mime_params);
         $hdrs = $mime->headers($headers, true);
         $raw_headers = $mime->txtHeaders($hdrs);
         $raw_message = $raw_headers . "\r\n" . $msg_body;
