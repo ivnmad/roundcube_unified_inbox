@@ -32,12 +32,13 @@ class UnifiedInboxMailer
             throw new InvalidArgumentException('Recipient address is required.');
         }
 
-        $from_email = trim((string) ($this->account['email'] ?? ''));
+        $from_email = trim((string) ($params['from_email'] ?? $this->account['email'] ?? ''));
         if ($from_email === '') {
             throw new RuntimeException('Originating account email identity is missing.');
         }
 
-        $from_name = trim((string) ($this->account['identity_name'] ?? ''));
+        $from_name = trim((string) ($params['from_name'] ?? $this->account['identity_name'] ?? ''));
+        $reply_to = trim((string) ($params['reply_to'] ?? ''));
         $from_header = $from_name !== '' ? sprintf('"%s" <%s>', addcslashes($from_name, '"\\'), $from_email) : $from_email;
 
         $mime = new Mail_mime("\r\n");
@@ -69,6 +70,9 @@ class UnifiedInboxMailer
             'Message-ID' => $this->rc->gen_message_id($from_email),
             'User-Agent' => 'Roundcube Webmail/' . RCMAIL_VERSION,
         ];
+        if ($reply_to !== '') {
+            $headers['Reply-To'] = $reply_to;
+        }
         if ($cc !== '') {
             $headers['Cc'] = $cc;
         }

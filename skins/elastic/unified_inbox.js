@@ -340,6 +340,59 @@
             ? String(htmlContent)
             : plainToEditorHtml(plainFallback || '');
 
+        var populateQuote = function (editor) {
+            try {
+                editor.setContent(initialHtml);
+                var checkText = (editor.getContent({ format: 'text' }) || '').trim();
+                if (!checkText && plainFallback && String(plainFallback).trim() !== '') {
+                    editor.setContent(plainToEditorHtml(plainFallback));
+                }
+            } catch (err) {
+                try {
+                    editor.setContent(plainToEditorHtml(plainFallback || ''));
+                } catch (innerErr) {
+                    // Leave textarea content intact on failure.
+                }
+            }
+            try {
+                editor.save();
+            } catch (saveErr) {
+                // Ignore save quirk.
+            }
+        };
+
+        var finalizeEditorUi = function (editor) {
+            populateQuote(editor);
+            try {
+                editor.focus();
+                editor.selection.setCursorLocation(editor.getBody(), 0);
+            } catch (err) {
+                // Ignore cursor placement quirks.
+            }
+            if (isHtmlInput) {
+                isHtmlInput.value = '1';
+            }
+            if (toggleBtn) {
+                toggleBtn.hidden = false;
+                toggleBtn.setAttribute('data-mode', 'html');
+                var span = toggleBtn.querySelector('span');
+                if (span) {
+                    span.textContent = 'Plain text';
+                }
+            }
+            // Extra safety check in case TinyMCE finishes attaching body asynchronously.
+            setTimeout(function () {
+                try {
+                    var currentText = (editor.getContent({ format: 'text' }) || '').trim();
+                    if (!currentText && (initialHtml || plainFallback)) {
+                        populateQuote(editor);
+                    }
+                } catch (err) {
+                    // Ignore if editor was torn down.
+                }
+            }, 80);
+        };
+
         try {
             var result = window.tinymce.init({
                 selector: '#unified-compose-body',
@@ -361,40 +414,10 @@
                 remove_script_host: false,
                 entity_encoding: 'raw',
                 content_style: 'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;margin:10px 14px;}blockquote{margin:.5em 0 .5em .2em;padding-left:.85em;border-left:2px solid ' + bqBorder + ';color:' + bqColor + ';}',
+                init_instance_callback: function (editor) {
+                    finalizeEditorUi(editor);
+                },
                 setup: function (editor) {
-                    editor.on('init', function () {
-                        try {
-                            editor.setContent(initialHtml);
-                            var checkText = (editor.getContent({ format: 'text' }) || '').trim();
-                            if (!checkText && plainFallback && String(plainFallback).trim() !== '') {
-                                editor.setContent(plainToEditorHtml(plainFallback));
-                            }
-                        } catch (err) {
-                            try {
-                                editor.setContent(plainToEditorHtml(plainFallback || ''));
-                            } catch (innerErr) {
-                                // Leave textarea content intact on failure.
-                            }
-                        }
-                        editor.save();
-                        editor.focus();
-                        try {
-                            editor.selection.setCursorLocation(editor.getBody(), 0);
-                        } catch (err) {
-                            // Ignore cursor placement quirks.
-                        }
-                        if (isHtmlInput) {
-                            isHtmlInput.value = '1';
-                        }
-                        if (toggleBtn) {
-                            toggleBtn.hidden = false;
-                            toggleBtn.setAttribute('data-mode', 'html');
-                            var span = toggleBtn.querySelector('span');
-                            if (span) {
-                                span.textContent = 'Plain text';
-                            }
-                        }
-                    });
                     editor.on('change input keyup', function () {
                         editor.save();
                     });
@@ -431,6 +454,17 @@
         var htmlSeedEl = scope.querySelector('#unified-compose-html-seed');
         var plainSeedEl = scope.querySelector('#unified-compose-plain-seed');
         var toggleBtn = scope.querySelector('#unified-editor-toggle');
+        var fromSelect = scope.querySelector('#unified-compose-from');
+        var fromLabel = scope.querySelector('#unified-compose-from-label');
+
+        if (fromSelect && fromSelect.tagName === 'SELECT' && !fromSelect.__unifiedBound) {
+            fromSelect.__unifiedBound = true;
+            fromSelect.addEventListener('change', function () {
+                if (fromLabel && fromSelect.options && fromSelect.selectedIndex >= 0) {
+                    fromLabel.textContent = fromSelect.options[fromSelect.selectedIndex].text;
+                }
+            });
+        }
 
         if (form && !form.__unifiedBound) {
             form.__unifiedBound = true;
@@ -450,6 +484,11 @@
             }
             return;
         }
+
+        if (bodyEl.__unifiedEditorInit) {
+            return;
+        }
+        bodyEl.__unifiedEditorInit = true;
 
         var plainFallback = plainSeedEl ? plainSeedEl.value : bodyEl.value;
         var initialHtml = htmlSeedEl ? htmlSeedEl.value : '';
@@ -662,6 +701,9 @@
 
     $(window).on('load', function () {
         attachUnifiedOption();
+        if (isUnifiedActive) {
+            initComposeEditor(document);
+        }
         document.querySelectorAll('iframe.unified-message-frame').forEach(sizeMessageFrame);
     });
 })();

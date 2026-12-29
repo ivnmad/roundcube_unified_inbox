@@ -105,6 +105,72 @@ class UnifiedInboxAccountProvider
         return $accounts;
     }
 
+    /**
+     * List all active Roundcube identities belonging to the logged-in user,
+     * optionally ensuring the originating account email is present as a choice.
+     */
+    public function get_identities(?array $fallback_account = null): array
+    {
+        $identities = [];
+        $seen_emails = [];
+
+        if (isset($this->rc->user) && method_exists($this->rc->user, 'list_identities')) {
+            $rows = $this->rc->user->list_identities();
+            if (is_array($rows)) {
+                foreach ($rows as $row) {
+                    if (!is_array($row)) {
+                        continue;
+                    }
+                    $id = (int) ($row['identity_id'] ?? 0);
+                    $email = trim((string) ($row['email'] ?? ''));
+                    if ($id < 1 || $email === '') {
+                        continue;
+                    }
+                    $name = trim((string) ($row['name'] ?? ''));
+                    $reply_to = trim((string) ($row['reply-to'] ?? $row['reply_to'] ?? ''));
+                    $standard = !empty($row['standard']);
+                    $formatted = $name !== '' ? $name . ' <' . $email . '>' : $email;
+
+                    $identities[] = [
+                        'identity_id' => $id,
+                        'name'        => $name,
+                        'email'       => $email,
+                        'reply_to'    => $reply_to,
+                        'standard'    => $standard,
+                        'formatted'   => $formatted,
+                    ];
+                    $seen_emails[strtolower($email)] = true;
+                }
+            }
+        }
+
+        // Fallback if the originating account address isn't listed as a separate identity row.
+        if (is_array($fallback_account)) {
+            $fb_email = trim((string) ($fallback_account['email'] ?? ''));
+            if ($fb_email !== '' && !isset($seen_emails[strtolower($fb_email)])) {
+                $fb_name = trim((string) ($fallback_account['identity_name'] ?? ''));
+                $identities[] = [
+                    'identity_id' => 0,
+                    'name'        => $fb_name,
+                    'email'       => $fb_email,
+                    'reply_to'    => '',
+                    'standard'    => !$identities,
+                    'formatted'   => $fb_name !== '' ? $fb_name . ' <' . $fb_email . '>' : $fb_email,
+                ];
+            }
+        }
+
+        // Put the default/standard identity first while preserving ID order.
+        usort($identities, static function (array $a, array $b): int {
+            if ($a['standard'] !== $b['standard']) {
+                return $a['standard'] ? -1 : 1;
+            }
+            return $a['identity_id'] <=> $b['identity_id'];
+        });
+
+        return $identities;
+    }
+
     private function get_primary_account(): ?array
     {
         $postfix = '_iswitch';

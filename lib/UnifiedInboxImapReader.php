@@ -384,10 +384,13 @@ class UnifiedInboxImapReader
 
             $from = $this->message_header_value($header, 'from') ?: $this->raw_header_value($imap, $mailbox, $uid, 'from');
             $reply_to = $this->message_header_value($header, 'reply-to') ?: $this->raw_header_value($imap, $mailbox, $uid, 'reply-to');
-            $to_header = $this->message_header_value($header, 'to');
-            $cc_header = $this->message_header_value($header, 'cc');
-            $subject = $this->message_header_value($header, 'subject');
-            $date = (string) ($header->date ?? $header->internaldate ?? '');
+            $to_header = $this->message_header_value($header, 'to') ?: $this->raw_header_value($imap, $mailbox, $uid, 'to');
+            $cc_header = $this->message_header_value($header, 'cc') ?: $this->raw_header_value($imap, $mailbox, $uid, 'cc');
+            $delivered_to = $this->raw_header_value($imap, $mailbox, $uid, 'delivered-to');
+            $x_original_to = $this->raw_header_value($imap, $mailbox, $uid, 'x-original-to');
+            $envelope_to = $this->raw_header_value($imap, $mailbox, $uid, 'envelope-to');
+            $subject = $this->message_header_value($header, 'subject') ?: $this->raw_header_value($imap, $mailbox, $uid, 'subject');
+            $date = (string) ($header->date ?? $header->internaldate ?? '') ?: $this->raw_header_value($imap, $mailbox, $uid, 'date');
 
             $message_id = trim((string) ($header->messageID ?? $this->raw_header_value($imap, $mailbox, $uid, 'message-id')));
             $references = trim((string) ($header->references ?? $this->raw_header_value($imap, $mailbox, $uid, 'references')));
@@ -427,7 +430,7 @@ class UnifiedInboxImapReader
             $candidates = $this->order_candidate_parts($parts, $fallback_parts, ['text/html', 'text/plain']);
             foreach ($candidates as $candidate) {
                 $already_decoded = false;
-                $raw_body = $this->fetch_part_body_robust($imap, $mailbox, $uid, $candidate, 1048576, $already_decoded);
+                $raw_body = $this->fetch_part_body_robust($imap, $mailbox, $uid, $candidate, 2097152, $already_decoded);
                 if (!is_string($raw_body) || trim($raw_body) === '') {
                     continue;
                 }
@@ -495,18 +498,23 @@ class UnifiedInboxImapReader
                 . '<blockquote type="cite">' . $html_quote . '</blockquote>';
 
             return [
-                'uid'          => $uid,
-                'folder'       => $mailbox,
-                'to'           => $to_list,
-                'cc'           => $cc_list,
-                'subject'      => $reply_subject,
-                'in_reply_to'  => $message_id,
-                'references'   => $new_references,
-                'quoted_body'  => $quoted_body,
-                'quoted_html'  => $quoted_html,
-                'orig_from'    => $from,
-                'orig_date'    => $date,
-                'orig_subject' => $subject,
+                'uid'           => $uid,
+                'folder'        => $mailbox,
+                'to'            => $to_list,
+                'cc'            => $cc_list,
+                'to_header'     => $to_header,
+                'cc_header'     => $cc_header,
+                'delivered_to'  => $delivered_to,
+                'x_original_to' => $x_original_to,
+                'envelope_to'   => $envelope_to,
+                'subject'       => $reply_subject,
+                'in_reply_to'   => $message_id,
+                'references'    => $new_references,
+                'quoted_body'   => $quoted_body,
+                'quoted_html'   => $quoted_html,
+                'orig_from'     => $from,
+                'orig_date'     => $date,
+                'orig_subject'  => $subject,
             ];
         }, 12);
     }

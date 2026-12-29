@@ -4,6 +4,14 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.14] - 2026-12-29
+
+### Added
+- Added a native Roundcube **From identity selector** (`<select>`) on the Reply screen backed by `$rc->user->list_identities()`, automatically pre-selecting the identity matching the address the original message was sent to (`To` → `Cc` → `Delivered-To` → `X-Original-To` → `Envelope-To` → account identity → default). Changing the identity updates the reply hint live, and submitting strictly validates `_identity_id` against the logged-in user's identities (using the matching Gecka account SMTP server when applicable).
+
+### Fixed
+- Hardened quoted-message population inside TinyMCE by moving quote insertion to `init_instance_callback` with a delayed empty-body safety check, using `style="display:none"` on the hidden seed textareas, calling `initComposeEditor()` on `window.load` (guarded against double-init), and raising `fetch_reply_context()`'s body fetch cap to match `fetch_message()`.
+
 ## [0.2.13] - 2026-12-29
 
 ### Fixed

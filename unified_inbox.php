@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.13
+ * @version 0.2.14
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';
@@ -149,7 +149,8 @@ class unified_inbox extends rcube_plugin
                 return;
             }
 
-            $accounts = (new UnifiedInboxAccountProvider($rc))->get_accounts();
+            $provider = new UnifiedInboxAccountProvider($rc);
+            $accounts = $provider->get_accounts();
             $selected = $this->selected_accounts($accounts);
             $account_key = (string) rcube_utils::get_input_value('_account', rcube_utils::INPUT_POST);
             $uid = (int) rcube_utils::get_input_value('_uid', rcube_utils::INPUT_POST);
@@ -158,6 +159,7 @@ class unified_inbox extends rcube_plugin
             $page = max(1, (int) rcube_utils::get_input_value('_page', rcube_utils::INPUT_POST));
             $filter_account = (string) rcube_utils::get_input_value('_filter_account', rcube_utils::INPUT_POST);
             $search_query = trim((string) rcube_utils::get_input_value('_q', rcube_utils::INPUT_POST));
+            $identity_id = (int) rcube_utils::get_input_value('_identity_id', rcube_utils::INPUT_POST);
 
             $account = $this->find_selected_account($accounts, $selected, $account_key);
             if (!$account) {
@@ -166,8 +168,32 @@ class unified_inbox extends rcube_plugin
                 return;
             }
 
+            // Validate the selected identity strictly against the logged-in user's Roundcube identities.
+            $identities = $provider->get_identities($account);
+            $chosen_identity = null;
+            foreach ($identities as $ident) {
+                if ((int) $ident['identity_id'] === $identity_id) {
+                    $chosen_identity = $ident;
+                    break;
+                }
+            }
+            if ($chosen_identity === null && $identities) {
+                $chosen_identity = $identities[0];
+            }
+
+            // If the selected identity belongs to a specific Gecka account, send via its SMTP settings.
+            $send_account = $account;
+            if ($chosen_identity !== null && !empty($chosen_identity['identity_id'])) {
+                foreach ($accounts as $cand_acc) {
+                    if ((int) ($cand_acc['iid'] ?? 0) === (int) $chosen_identity['identity_id']) {
+                        $send_account = $cand_acc;
+                        break;
+                    }
+                }
+            }
+
             try {
-                $mailer = new UnifiedInboxMailer($rc, $account);
+                $mailer = new UnifiedInboxMailer($rc, $send_account);
                 $mailer->send_reply([
                     'to'          => (string) rcube_utils::get_input_value('_to', rcube_utils::INPUT_POST),
                     'cc'          => (string) rcube_utils::get_input_value('_cc', rcube_utils::INPUT_POST),
@@ -176,6 +202,9 @@ class unified_inbox extends rcube_plugin
                     'is_html'     => (int) rcube_utils::get_input_value('_is_html', rcube_utils::INPUT_POST) === 1,
                     'in_reply_to' => (string) rcube_utils::get_input_value('_in_reply_to', rcube_utils::INPUT_POST),
                     'references'  => (string) rcube_utils::get_input_value('_references', rcube_utils::INPUT_POST),
+                    'from_email'  => $chosen_identity['email'] ?? $account['email'],
+                    'from_name'   => $chosen_identity['name'] ?? $account['identity_name'],
+                    'reply_to'    => $chosen_identity['reply_to'] ?? '',
                 ]);
 
                 $this->cache()->invalidate_account($account_key);
@@ -925,9 +954,11 @@ class unified_inbox extends rcube_plugin
             . '&amp;_mbox=' . rawurlencode($mailbox)
             . '&amp;_uid=' . $uid . $filter_qs;
 
-        $from_display = $account['identity_name'] !== ''
-            ? $account['identity_name'] . ' <' . $account['email'] . '>'
-            : $account['email'];
+        $identities = (new UnifiedInboxAccountProvider($rc))->get_identities($account);
+        $matched_identity = $this->match_reply_identity($identities, $ctx, $account);
+        $from_display = $matched_identity
+            ? $matched_identity['formatted']
+            : ($account['identity_name'] !== '' ? $account['identity_name'] . ' <' . $account['email'] . '>' : $account['email']);
 
         $html = '<div class="unified-reader-bar">';
         $html .= '<div class="unified-toolbar" role="group" aria-label="Compose actions">';
@@ -955,8 +986,21 @@ class unified_inbox extends rcube_plugin
         $html .= '<input type="hidden" name="_references" value="' . rcube::Q($ctx['references']) . '">';
 
         $html .= '<div class="unified-compose-headers">';
-        $html .= '<div class="unified-compose-row"><label for="unified-compose-from">' . rcube::Q($this->gettext('from')) . '</label>'
-            . '<input id="unified-compose-from" type="text" readonly="readonly" value="' . rcube::Q($from_display) . '" title="' . rcube::Q($this->gettext('reply_identity_note')) . '"></div>';
+        $html .= '<div class="unified-compose-row"><label for="unified-compose-from">' . rcube::Q($this->gettext('from')) . '</label>';
+        if ($identities) {
+            $selected_iid = $matched_identity ? (int) $matched_identity['identity_id'] : (int) $identities[0]['identity_id'];
+            $html .= '<select id="unified-compose-from" name="_identity_id" title="' . rcube::Q($this->gettext('reply_identity_note')) . '">';
+            foreach ($identities as $ident) {
+                $sel = ((int) $ident['identity_id'] === $selected_iid && strcasecmp($ident['formatted'], $from_display) === 0)
+                    ? ' selected="selected"'
+                    : '';
+                $html .= '<option value="' . (int) $ident['identity_id'] . '"' . $sel . '>' . rcube::Q($ident['formatted']) . '</option>';
+            }
+            $html .= '</select>';
+        } else {
+            $html .= '<input id="unified-compose-from" type="text" readonly="readonly" value="' . rcube::Q($from_display) . '" title="' . rcube::Q($this->gettext('reply_identity_note')) . '">';
+        }
+        $html .= '</div>';
         $html .= '<div class="unified-compose-row"><label for="unified-compose-to">To</label>'
             . '<input id="unified-compose-to" type="text" name="_to" required="required" value="' . rcube::Q($ctx['to']) . '"></div>';
         $html .= '<div class="unified-compose-row"><label for="unified-compose-cc">Cc</label>'
@@ -968,15 +1012,67 @@ class unified_inbox extends rcube_plugin
         $charset = defined('RCUBE_CHARSET') ? RCUBE_CHARSET : 'UTF-8';
         $html .= '<div class="unified-compose-editor">';
         $html .= '<textarea id="unified-compose-body" name="_body" rows="16" spellcheck="true">' . htmlspecialchars((string) $ctx['quoted_body'], ENT_QUOTES | ENT_SUBSTITUTE, $charset) . '</textarea>';
-        $html .= '<textarea id="unified-compose-plain-seed" hidden="hidden" aria-hidden="true">' . htmlspecialchars((string) $ctx['quoted_body'], ENT_QUOTES | ENT_SUBSTITUTE, $charset) . '</textarea>';
-        $html .= '<textarea id="unified-compose-html-seed" hidden="hidden" aria-hidden="true">' . htmlspecialchars((string) $ctx['quoted_html'], ENT_QUOTES | ENT_SUBSTITUTE, $charset) . '</textarea>';
+        $html .= '<textarea id="unified-compose-plain-seed" style="display:none" aria-hidden="true">' . htmlspecialchars((string) $ctx['quoted_body'], ENT_QUOTES | ENT_SUBSTITUTE, $charset) . '</textarea>';
+        $html .= '<textarea id="unified-compose-html-seed" style="display:none" aria-hidden="true">' . htmlspecialchars((string) $ctx['quoted_html'], ENT_QUOTES | ENT_SUBSTITUTE, $charset) . '</textarea>';
         $html .= '</div>';
 
         $html .= '<div class="unified-compose-footer">';
-        $html .= '<span class="unified-compose-hint">' . rcube::Q($this->gettext('reply_identity_note')) . ' <strong>' . rcube::Q($from_display) . '</strong></span>';
+        $html .= '<span class="unified-compose-hint">' . rcube::Q($this->gettext('reply_identity_note')) . ' <strong id="unified-compose-from-label">' . rcube::Q($from_display) . '</strong></span>';
         $html .= '</div></form></div>';
 
         return $html;
+    }
+
+    /** Pick the Roundcube identity matching the address the original message was sent to. */
+    private function match_reply_identity(array $identities, array $ctx, array $fallback_account): ?array
+    {
+        if (!$identities) {
+            return null;
+        }
+
+        $header_priority = [
+            (string) ($ctx['to_header'] ?? ''),
+            (string) ($ctx['cc_header'] ?? ''),
+            (string) ($ctx['delivered_to'] ?? ''),
+            (string) ($ctx['x_original_to'] ?? ''),
+            (string) ($ctx['envelope_to'] ?? ''),
+        ];
+
+        foreach ($header_priority as $raw_hdr) {
+            if ($raw_hdr === '') {
+                continue;
+            }
+            if (preg_match_all('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $raw_hdr, $matches)) {
+                foreach ($matches[0] as $addr) {
+                    $needle = strtolower(trim($addr));
+                    foreach ($identities as $ident) {
+                        if (strtolower($ident['email']) === $needle) {
+                            return $ident;
+                        }
+                    }
+                }
+            }
+        }
+
+        $acc_iid = (int) ($fallback_account['iid'] ?? 0);
+        if ($acc_iid > 0) {
+            foreach ($identities as $ident) {
+                if ((int) $ident['identity_id'] === $acc_iid) {
+                    return $ident;
+                }
+            }
+        }
+
+        $acc_email = strtolower(trim((string) ($fallback_account['email'] ?? '')));
+        if ($acc_email !== '') {
+            foreach ($identities as $ident) {
+                if (strtolower($ident['email']) === $acc_email) {
+                    return $ident;
+                }
+            }
+        }
+
+        return $identities[0];
     }
 
     private function op_form(

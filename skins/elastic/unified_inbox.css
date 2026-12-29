@@ -1,5 +1,5 @@
 /*
- * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.13).
+ * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.14).
  * Uses isolated unified-* classes for the message list, searchbar, footer,
  * and reading pane header so Elastic's rules never hide metadata or distort layout.
  */
@@ -712,7 +712,8 @@ html.dark-mode iframe.unified-message-frame {
     white-space: nowrap;
 }
 
-.unified-compose-row input[type="text"] {
+.unified-compose-row input[type="text"],
+.unified-compose-row select {
     width: 100%;
     height: 30px;
     padding: 0 9px;
@@ -724,7 +725,8 @@ html.dark-mode iframe.unified-message-frame {
     box-sizing: border-box;
 }
 
-.unified-compose-row input[type="text"]:focus {
+.unified-compose-row input[type="text"]:focus,
+.unified-compose-row select:focus {
     outline: none;
     border-color: #1769aa;
 }
@@ -962,7 +964,8 @@ html.dark-mode .unified-compose-row label {
     color: #9cb0b8;
 }
 
-html.dark-mode .unified-compose-row input[type="text"] {
+html.dark-mode .unified-compose-row input[type="text"],
+html.dark-mode .unified-compose-row select {
     background: #21292c;
     border-color: #3e4a50;
     color: #e5ecee;
